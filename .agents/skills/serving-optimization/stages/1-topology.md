@@ -11,3 +11,5 @@ References when available: Agent4Kernel’s `commit-change-analysis` and `sglang
 Confirm package availability for a backend before trying it. On a startup failure, cite the first actionable log exception. A KV-cache error at one memory setting only rules out the tested configuration.
 
 For each viable layout, identify the effective attention, GEMM/MoE and communication paths and at least one plausible alternative or a specific reason to skip it. Check observed automatic choices before explicitly selecting the same backend. Compare per-scenario latency headroom and whole-service throughput. Preserve a close challenger with greater headroom for Final. Verify traffic on every required role. One losing point can lower priority; close a performance branch only after repeated comparable regressions without compensating improvements.
+
+Read trial.startup_evidence per worker. Record automatic settings as automatic and include communication fallbacks. Distinguish a configured default from a backend used by an active role, and a backend from a verified kernel. Record a specific skip reason for an untested alternative.

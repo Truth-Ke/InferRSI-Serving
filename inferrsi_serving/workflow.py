@@ -101,6 +101,29 @@ def config_processes(task, candidate, base):
     return processes
 
 
+def startup_evidence(path):
+    """Read backend settings and fallback notices, without inferring kernel execution."""
+    try:
+        with path.open("rb") as log:
+            lines = log.read(512 * 1024).decode(errors="replace").splitlines()
+    except OSError:
+        return {}
+    evidence = {}
+    notices = []
+    for line in lines:
+        if "server_args=" in line:
+            for key, value in re.findall(r"'([a-z0-9_]+_backend)': '([^']+)'", line):
+                if key.startswith(("attention", "moe_", "disaggregation_", "prefill_attention", "decode_attention")):
+                    evidence[key] = value
+        elif re.search(r"all.?reduce.*(?:failed|falling back)", line, re.I):
+            notice = line.split("] ")[-1][:240]
+            if notice not in notices:
+                notices.append(notice)
+    if notices:
+        evidence["communication_notices"] = notices[:3]
+    return evidence
+
+
 def _failure_logs(output):
     """Surface a saved exception without another diagnostic run."""
     evidence = []
@@ -194,6 +217,10 @@ def run_trial(task, candidate, scenarios, output: Path):
         cleaned = all(item["status"] == "completed" for item in cleanup.values())
         result = {"task": task, "candidate": candidate.get("id"), "rows": rows, "cleanup": cleanup,
                   "cleanup_ok": cleaned, "failure": failure}
+        result["startup_evidence"] = {
+            service["name"]: startup_evidence(output / (service["name"] + ".log"))
+            for service in processes if service["name"] != "router"
+        }
         if failure or any(row["status"] == "failed" for row in rows):
             result["failure_logs"] = _failure_logs(output)
         atomic_write_json(output / "trial.json", result)

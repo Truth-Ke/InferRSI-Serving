@@ -18,6 +18,17 @@ def scenario(name, level, acceptance=True):
 
 
 class TrialTests(unittest.TestCase):
+    def test_startup_records_backend_choices_and_fallback_without_dumping_all_args(self):
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "worker.log"
+            log.write_text("server_args={'moe_runner_backend': 'auto', 'api_key': 'private'}\n"
+                           "[TP0] Setup Custom allreduce failed\n"
+                           "[TP1] Setup Custom allreduce failed\n")
+            self.assertEqual(workflow.startup_evidence(log), {
+                "moe_runner_backend": "auto",
+                "communication_notices": ["Setup Custom allreduce failed"],
+            })
+
     def test_required_l1_runs_first_and_failure_prevents_timing(self):
         task = {"python": "python", "model": "/model", "gpus": ["6"]}
         candidate = {"id": "candidate", "kind": "single", "workers": [{"gpus": ["6"], "port": 29162}]}
