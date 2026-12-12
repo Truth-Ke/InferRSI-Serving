@@ -36,6 +36,8 @@ def optimize(task, plan, root, *, measure=run_trial):
     final_points = required_l1 + formal
     if len({point["name"] for point in final_points}) != len(final_points):
         raise ValueError("required L1 and formal L3 scenarios must have unique names")
+    final_points = with_functional_checks(task, final_points)
+    baseline_points = with_functional_checks(task, plan["probes"], baseline=True)
     root.mkdir(parents=True, exist_ok=False)
     atomic_write_json(root / "input.json", {"task": task, "plan": plan})
     started = time.monotonic()
@@ -72,7 +74,7 @@ def optimize(task, plan, root, *, measure=run_trial):
             failed.add(candidate["id"])
         return result, usable
 
-    result, usable = trial(baseline, probes, "baseline")
+    result, usable = trial(baseline, baseline_points, "baseline")
     if not usable:
         handoff("baseline", baseline["id"], "no usable baseline")
         return {"status": "baseline_failed", "trials": trials}

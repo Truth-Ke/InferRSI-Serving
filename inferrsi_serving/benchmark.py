@@ -30,14 +30,17 @@ def benchmark_command(python, model, url, scenario, output):
     return args
 
 
-def with_functional_checks(task, scenarios):
+def with_functional_checks(task, scenarios, *, baseline=False):
     """Merge task-level mandatory L1 checks into a trial's named scenarios."""
     by_name = {point["name"]: point for point in scenarios}
     if len(by_name) != len(scenarios):
         raise ValueError("scenario names must be unique")
-    for point in task.get("functional_scenarios", []):
+    checks = task.get("functional_scenarios", [])
+    if baseline or any(point["level"] == "L3" for point in scenarios):
+        checks = checks + task.get("verification_checks", [])
+    for point in checks:
         if point["level"] != "L1" or not point.get("acceptance"):
-            raise ValueError("functional_scenarios must be required L1 checks")
+            raise ValueError("functional and verification checks must be required L1 scenarios")
         if by_name.setdefault(point["name"], point) != point:
             raise ValueError(f"conflicting scenario definition: {point['name']}")
     return list(by_name.values())
@@ -85,6 +88,7 @@ def recommend(task, trials):
     names = [scenario["name"] for scenario in required]
     if len(set(names)) != len(names) or task["throughput_scenario"] not in names:
         raise ValueError("use unique acceptance scenarios and name one as the throughput scenario")
+    checks = [point for point in with_functional_checks(task, required) if point["level"] == "L1"]
     eligible = []
     for trial in trials:
         if trial.get("task") != task or trial["failure"] or not trial["cleanup_ok"]:
@@ -96,7 +100,7 @@ def recommend(task, trials):
             continue
         passed_l1 = [row["workload"] for row in trial["rows"]
                      if row["level"] == "L1" and row["status"] == "ok"]
-        if any(point not in passed_l1 for point in task.get("functional_scenarios", [])):
+        if any(point not in passed_l1 for point in checks):
             continue
         passed = {
             row["scenario"]: row["metrics"]

@@ -120,7 +120,8 @@ def _failure_logs(output):
 
 
 def run_trial(task, candidate, scenarios, output: Path):
-    scenarios = with_functional_checks(task, scenarios)
+    baseline = "baseline_id" in task and candidate.get("id") == task["baseline_id"]
+    scenarios = with_functional_checks(task, scenarios, baseline=baseline)
     if not scenarios:
         raise ValueError("provide at least one scenario")
     if any(item["level"] not in {"L1", "L2", "L3"} for item in scenarios):

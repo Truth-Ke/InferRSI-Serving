@@ -14,11 +14,13 @@ if [[ ! -x .venv/bin/python ]]; then
     python3 -m venv .venv
 fi
 if .venv/bin/python -m pip --version >/dev/null 2>&1; then
-    .venv/bin/python -m pip install --no-deps -e .
+    .venv/bin/python -m pip install --force-reinstall --no-deps -e .
 else
-    "${PIP_PYTHON:-python3}" -m pip --python .venv/bin/python install --no-deps -e .
+    "${PIP_PYTHON:-python3}" -m pip --python .venv/bin/python install --force-reinstall --no-deps -e .
 fi
 git rev-parse HEAD
+realpath .venv/bin/inferrsi-serving
+.venv/bin/python -I -c 'import inferrsi_serving; print(inferrsi_serving.__file__)'
 realpath "$target"
 sha256sum "$target/SKILL.md" "$target"/stages/*.md
 .venv/bin/inferrsi-serving --help

@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from inferrsi_serving import workflow
-from inferrsi_serving.benchmark import normalize, recommend
+from inferrsi_serving.benchmark import normalize, recommend, with_functional_checks
 from inferrsi_serving.optimize import optimize
 
 
@@ -109,6 +109,16 @@ class TrialTests(unittest.TestCase):
 
 
 class BenchmarkTests(unittest.TestCase):
+    def test_long_check_only_on_baseline_and_fresh_final(self):
+        long = scenario("long", "L1") | {"exact_input_tokens": 200000,
+                                          "dataset_args": ["--dataset-name", "random-ids"]}
+        task = {"verification_checks": [long]}
+        probe = scenario("probe", "L2")
+        formal = scenario("formal", "L3")
+        self.assertEqual(with_functional_checks(task, [probe]), [probe])
+        self.assertIn(long, with_functional_checks(task, [probe], baseline=True))
+        self.assertIn(long, with_functional_checks(task, [formal]))
+
     def test_exact_length_uses_request_detail(self):
         raw = {"completed": 1, "total_input_tokens": 200000, "input_lens": [213464]}
         point = scenario("long", "L1")
