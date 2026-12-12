@@ -7,3 +7,5 @@ Use L1 before timing a changed stack. Compare L2 at common load, then explore an
 Example: with four assigned cards, consider one 4-card instance, two 2-card replicas, and a 2-card prefill / 2-card decode pipeline. A c40 timeout triggers a lower or intermediate probe. A model check that rejects the PD topology closes its dependent branches until a compatible setting is proposed.
 
 References when available: Agent4Kernel’s `commit-change-analysis` and `sglang-profiling-keyline-diff`. Compare actual installed code and startup keylines for dispatch, fallback and effective options; capture a representative trace only when those facts remain unclear.
+
+Confirm package availability for a backend before trying it. On a startup failure, cite the first actionable log exception. A KV-cache error at one memory setting only rules out the tested configuration.

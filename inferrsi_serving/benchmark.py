@@ -30,16 +30,35 @@ def benchmark_command(python, model, url, scenario, output):
     return args
 
 
+def with_functional_checks(task, scenarios):
+    """Merge task-level mandatory L1 checks into a trial's named scenarios."""
+    by_name = {point["name"]: point for point in scenarios}
+    if len(by_name) != len(scenarios):
+        raise ValueError("scenario names must be unique")
+    for point in task.get("functional_scenarios", []):
+        if point["level"] != "L1" or not point.get("acceptance"):
+            raise ValueError("functional_scenarios must be required L1 checks")
+        if by_name.setdefault(point["name"], point) != point:
+            raise ValueError(f"conflicting scenario definition: {point['name']}")
+    return list(by_name.values())
+
+
 def normalize(raw, scenario, sla):
     requested = scenario["requests"]
     completed = raw.get("completed")
     if type(completed) is not int or completed != requested or raw.get("failed_requests", 0):
         raise ValueError(f"benchmark completed {completed!r} of {requested} requests")
-    expected = scenario.get("min_input_tokens")
-    if expected is not None:
-        lengths = raw.get("input_lens")
-        if not isinstance(lengths, list) or len(lengths) != requested or min(lengths) < expected:
-            raise ValueError(f"cannot confirm {expected} input tokens for every request")
+    for field, raw_field, label in (
+        ("min_input_tokens", "input_lens", "input"),
+        ("min_output_tokens", "output_lens", "output"),
+    ):
+        expected = scenario.get(field)
+        if expected is not None:
+            lengths = raw.get(raw_field)
+            if not isinstance(lengths, list) or len(lengths) != requested or min(lengths) < expected:
+                raise ValueError(f"cannot confirm {expected} {label} tokens for every request")
+    if any(raw.get("errors") or []):
+        raise ValueError("benchmark reported per-request errors")
     result = {"completed": completed}
     if scenario["level"] != "L1":
         for key in ("median_ttft_ms", "median_tpot_ms", "output_throughput"):
@@ -63,12 +82,18 @@ def recommend(task, trials):
     for trial in trials:
         if trial.get("task") != task or trial["failure"] or not trial["cleanup_ok"]:
             continue
+        if any(row["level"] == "L1" and row.get("acceptance") and row["status"] != "ok"
+               for row in trial["rows"]):
+            continue
+        passed_l1 = [row["workload"] for row in trial["rows"]
+                     if row["level"] == "L1" and row["status"] == "ok"]
+        if any(point not in passed_l1 for point in task.get("functional_scenarios", [])):
+            continue
         passed = {
             row["scenario"]: row["metrics"]
             for row in trial["rows"]
-            if row["status"] == "ok" and row["metrics"].get("sla_passed")
-            and row["workload"] in required
-            and row["level"] == "L3"
+            if row["level"] == "L3" and row["status"] == "ok"
+            and row["metrics"].get("sla_passed") and row["workload"] in required
         }
         if all(name in passed for name in names):
             eligible.append({
@@ -79,4 +104,3 @@ def recommend(task, trials):
             })
     best = max(eligible, key=lambda row: row["throughput"], default=None)
     return {"best": best, "status": "selected" if best else "no_sla_passing_l3_trial", "trials": trials}
-

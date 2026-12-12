@@ -4,7 +4,7 @@ import copy
 import time
 
 from ._records import atomic_write_json
-from .benchmark import recommend
+from .benchmark import recommend, with_functional_checks
 from .workflow import run_trial
 
 STAGES = ("topology", "environment", "cli")
@@ -21,7 +21,7 @@ def _score(trial, probes, throughput_point):
 
 def optimize(task, plan, root, *, measure=run_trial):
     """Measure valid proposals in order, keep stage winners, and repeat L3 independently."""
-    probes = plan["probes"]
+    probes = with_functional_checks(task, plan["probes"])
     points = [point["name"] for point in probes if point["level"] == "L2"]
     throughput_point = task.get("search_throughput_scenario") or next(iter(points), None)
     if throughput_point not in points:
@@ -32,6 +32,10 @@ def optimize(task, plan, root, *, measure=run_trial):
     if (not all(point["level"] == "L3" and point.get("acceptance") for point in formal)
             or task["throughput_scenario"] not in {point["name"] for point in formal}):
         raise ValueError("acceptance_scenarios must contain the named L3 throughput scenario")
+    required_l1 = [point for point in probes if point["level"] == "L1" and point.get("acceptance")]
+    final_points = required_l1 + formal
+    if len({point["name"] for point in final_points}) != len(final_points):
+        raise ValueError("required L1 and formal L3 scenarios must have unique names")
     root.mkdir(parents=True, exist_ok=False)
     atomic_write_json(root / "input.json", {"task": task, "plan": plan})
     started = time.monotonic()
@@ -42,8 +46,8 @@ def optimize(task, plan, root, *, measure=run_trial):
     configurations = {}
     baseline = plan["baseline"]
 
-    def handoff(stage, target, reason):
-        progress.append({"stage": stage, "candidate": target["id"], "reason": reason})
+    def handoff(stage, candidate_id, reason):
+        progress.append({"stage": stage, "candidate": candidate_id, "reason": reason})
         atomic_write_json(root / "progress.json", progress)
 
     def trial(candidate, scenarios, phase):
@@ -70,13 +74,13 @@ def optimize(task, plan, root, *, measure=run_trial):
 
     result, usable = trial(baseline, probes, "baseline")
     if not usable:
-        handoff("baseline", baseline, "no usable baseline")
+        handoff("baseline", baseline["id"], "no usable baseline")
         return {"status": "baseline_failed", "trials": trials}
     configurations[baseline["id"]] = baseline
     best = baseline
     best_score = _score(result, probes, throughput_point)
     ranked = []
-    handoff("baseline", best, "measured")
+    handoff("baseline", best["id"], "measured")
 
     for phase in STAGES:
         for proposal in plan.get(phase, []):
@@ -88,7 +92,7 @@ def optimize(task, plan, root, *, measure=run_trial):
                 raise ValueError(f"duplicate candidate ID: {name}")
             if parent in failed:
                 failed.add(name)
-                handoff(phase, proposal, "parent configuration failed")
+                handoff(phase, name, "parent configuration failed")
                 continue
             if phase == "topology":
                 candidate = proposal
@@ -106,20 +110,21 @@ def optimize(task, plan, root, *, measure=run_trial):
                     ranked.append((score, candidate))
                 if score > best_score:
                     best, best_score = candidate, score
-        handoff(phase, best, "stage complete")
+        handoff(phase, best["id"], "stage complete")
 
     def passes_final(result, usable):
-        return usable and len(result["rows"]) == len(formal) and all(
-            row.get("metrics", {}).get("sla_passed") for row in result["rows"]
-        )
+        passed_l3 = {row["scenario"] for row in result["rows"]
+                     if row["level"] == "L3" and row.get("metrics", {}).get("sla_passed")}
+        return usable and all(point["name"] in passed_l3 for point in formal)
 
-    baseline_final, usable = trial(baseline, formal, "final-baseline")
+    baseline_final, usable = trial(baseline, final_points, "final-baseline")
     ranked.sort(key=lambda entry: entry[0], reverse=True)
     if best["id"] != baseline["id"] or not passes_final(baseline_final, usable):
         for _, candidate in ranked[:plan.get("final_candidates", 2)]:
-            final_trial, usable = trial(candidate, formal, "final-candidate")
+            final_trial, usable = trial(candidate, final_points, "final-candidate")
             if passes_final(final_trial, usable):
                 break
     result = recommend(task, trials)
-    handoff("final", best, result["status"])
+    selection = result["best"]
+    handoff("final", selection["candidate"] if selection else None, result["status"])
     return result

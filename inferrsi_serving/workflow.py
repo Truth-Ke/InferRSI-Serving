@@ -1,18 +1,20 @@
 """Execute one deployment trial, with a fresh output directory per attempt."""
 
 import os
+import re
 import shlex
 import signal
 import subprocess
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
+from ._commands import probe_command
 from ._metax_demo import (
     assert_port_free, parse_gpu_ids, require_service, resolve_sglang_source,
     start_service, stop_service, verify_target_python, wait_ready,
 )
 from ._records import atomic_write_json
-from .benchmark import benchmark_command, last_result, normalize
+from .benchmark import benchmark_command, last_result, normalize, with_functional_checks
 
 
 @contextmanager
@@ -99,11 +101,32 @@ def config_processes(task, candidate, base):
     return processes
 
 
+def _failure_logs(output):
+    """Surface a saved exception without another diagnostic run."""
+    evidence = []
+    for path in sorted(output.glob("*.log")):
+        try:
+            with path.open("rb") as stream:
+                stream.seek(max(0, path.stat().st_size - 65536))
+                tail = stream.read().decode(errors="replace")
+        except OSError:
+            continue
+        lines = tail.splitlines()
+        issue = next((line.strip() for line in lines
+                      if re.match(r"\w*(?:Error|Exception): |.*\bout of memory\b", line)), None)
+        if issue:
+            evidence.append({"log": path.name, "exception": issue})
+    return evidence
+
+
 def run_trial(task, candidate, scenarios, output: Path):
-    if not scenarios or len({item["name"] for item in scenarios}) != len(scenarios):
-        raise ValueError("provide at least one uniquely named scenario")
+    scenarios = with_functional_checks(task, scenarios)
+    if not scenarios:
+        raise ValueError("provide at least one scenario")
     if any(item["level"] not in {"L1", "L2", "L3"} for item in scenarios):
         raise ValueError("scenario level must be L1, L2 or L3")
+    # Run functional checks before any timing, preserving order within each level.
+    scenarios = sorted(scenarios, key=lambda point: point["level"] != "L1")
     source = resolve_sglang_source(task.get("sglang_source", ""))
     base = os.environ.copy()
     base.pop("INFERRSI_RESULT_PATH", None)
@@ -112,6 +135,11 @@ def run_trial(task, candidate, scenarios, output: Path):
         base["PYTHONPATH"] = os.pathsep.join(filter(None, [str(source), base.get("PYTHONPATH")]))
     processes = config_processes(task, candidate, base)
     origin = verify_target_python(task["python"], base, source)
+    if task.get("require_idle_gpus"):
+        for gpu in task["gpus"]:
+            probe = probe_command(["mx-smi", "--show-process", "-i", str(gpu)])
+            if probe["returncode"] != 0 or "no process found" not in probe["stdout"].lower():
+                raise RuntimeError(f"GPU {gpu} is in use or its process state could not be verified")
     output = output.resolve()
     output.mkdir(parents=True, exist_ok=False)
     entry = f'http://127.0.0.1:{processes[-1]["port"]}'
@@ -160,6 +188,8 @@ def run_trial(task, candidate, scenarios, output: Path):
         cleaned = all(item["status"] == "completed" for item in cleanup.values())
         result = {"task": task, "candidate": candidate.get("id"), "rows": rows, "cleanup": cleanup,
                   "cleanup_ok": cleaned, "failure": failure}
+        if failure:
+            result["failure_logs"] = _failure_logs(output)
         atomic_write_json(output / "trial.json", result)
     return result
 

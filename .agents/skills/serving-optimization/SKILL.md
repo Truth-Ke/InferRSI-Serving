@@ -3,7 +3,7 @@ name: serving-optimization
 description: Optimize a single-node MetaX SGLang deployment with a fixed GPU allocation.
 ---
 
-Run the task end to end in this Agent session. Read only the prompt for the current stage and its preceding handoff. Save the task inputs, effective candidate changes, raw results, and each short handoff under one run directory.
+Run the task end to end in this Agent session. Open only the current stage file and its preceding handoff. Start with Phase 0 and open the next file after completing and recording the current stage. Save the task inputs, effective candidate changes, raw results, and each short handoff under one run directory.
 
 1. [Discover and measure the baseline](stages/0-baseline.md).
 2. [Search operators and topology](stages/1-topology.md).
@@ -18,3 +18,5 @@ For each search phase, choose a few comparison concurrency points after research
 Recover necessary facts from the task and environment first. Ask only when missing facts or a resource change block continued work, such as needing allocated GPUs that cannot safely be used. Stay within the assigned cards and leave unrelated services running.
 
 On trial failures, prioritize search: record the error, clean up, and revert, adjust load, or prune. Drop unknown failing environment batches by default. Only consider a bounded check when a high-value batch crashes, the culprit is unclear, and a cheap check of saved logs or one split can salvage it. MindIE Agent is optional for that case or for explicitly requested debugging.
+
+When the requested next allocation was initially busy, recheck it after the current allocation has been released. Run it as a separate task with its own fixed GPU set if all requested cards are free and the user has authorized that allocation.
