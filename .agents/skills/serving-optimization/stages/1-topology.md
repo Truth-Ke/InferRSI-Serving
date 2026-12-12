@@ -9,3 +9,5 @@ Example: with four assigned cards, consider one 4-card instance, two 2-card repl
 References when available: Agent4Kernel’s `commit-change-analysis` and `sglang-profiling-keyline-diff`. Compare actual installed code and startup keylines for dispatch, fallback and effective options; capture a representative trace only when those facts remain unclear.
 
 Confirm package availability for a backend before trying it. On a startup failure, cite the first actionable log exception. A KV-cache error at one memory setting only rules out the tested configuration.
+
+For each viable layout, identify the effective attention, GEMM/MoE and communication paths and at least one plausible alternative or a specific reason to skip it. Check observed automatic choices before explicitly selecting the same backend. Compare per-scenario latency headroom and whole-service throughput. Preserve a close challenger with greater headroom for Final. Verify traffic on every required role. One losing point can lower priority; close a performance branch only after repeated comparable regressions without compensating improvements.

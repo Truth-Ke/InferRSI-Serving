@@ -141,7 +141,10 @@ def run_trial(task, candidate, scenarios, output: Path):
     if task.get("require_idle_gpus"):
         for gpu in task["gpus"]:
             probe = probe_command(["mx-smi", "--show-process", "-i", str(gpu)])
-            if probe["returncode"] != 0 or "no process found" not in probe["stdout"].lower():
+            usage = probe_command(["mx-smi", "--show-usage", "-i", str(gpu)])
+            idle = re.search(r"^\s*GPU\s*:\s*0(?:\.0+)?\s*%", usage["stdout"], re.MULTILINE)
+            if (probe["returncode"] != 0 or "no process found" not in probe["stdout"].lower()
+                    or usage["returncode"] != 0 or not idle):
                 raise RuntimeError(f"GPU {gpu} is in use or its process state could not be verified")
     output = output.resolve()
     output.mkdir(parents=True, exist_ok=False)

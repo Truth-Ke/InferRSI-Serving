@@ -73,12 +73,13 @@ def normalize(raw, scenario, sla):
     if scenario["level"] != "L1":
         for key in ("median_ttft_ms", "median_tpot_ms", "output_throughput"):
             result[key] = validate_metric(key, raw.get(key))
+        limits = sla | scenario.get("sla", {})
+        result["latency_headroom_ms"] = {
+            "ttft": limits["ttft_ms"] - result["median_ttft_ms"],
+            "tpot": limits["tpot_ms"] - result["median_tpot_ms"],
+        }
         if scenario.get("acceptance"):
-            limits = sla | scenario.get("sla", {})
-            result["sla_passed"] = (
-                result["median_ttft_ms"] < limits["ttft_ms"]
-                and result["median_tpot_ms"] < limits["tpot_ms"]
-            )
+            result["sla_passed"] = all(value > 0 for value in result["latency_headroom_ms"].values())
     return result
 
 

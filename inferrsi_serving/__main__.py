@@ -27,22 +27,40 @@ def discover(args):
         env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(source), env.get("PYTHONPATH")]))
     origin = verify_target_python(args.python, env, source)
     devices = probe_command(["mx-smi", "-L"])
+    package_probe = """
+import json
+from importlib.metadata import PackageNotFoundError, version
+packages = {}
+for name in ("sglang", "torch", "triton", "sgl-kernel", "mcoplib", "sglang-router", "mooncake-transfer-engine"):
+    try:
+        packages[name] = version(name)
+    except PackageNotFoundError:
+        packages[name] = None
+print(json.dumps(packages))
+"""
     version = subprocess.run(
-        [args.python, "-c", "from importlib.metadata import version; print(version('sglang'))"],
-        env=env, capture_output=True, text=True, timeout=20,
+        [args.python, "-c", package_probe], env=env, capture_output=True, text=True, timeout=20,
     )
+    packages = json.loads(version.stdout.splitlines()[-1]) if version.returncode == 0 else {}
+    revision = probe_command(["git", "-C", str(Path(origin).parent), "rev-parse", "HEAD"])
     target = {
         "python": args.python,
         "sglang_origin": origin,
-        "installed_sglang_distribution": version.stdout.strip() if version.returncode == 0 else None,
+        "installed_sglang_distribution": packages.get("sglang"),
         "sglang_source": str(source) if source else None,
-        "revision": probe_command(["git", "-C", str(source), "rev-parse", "HEAD"]) if source else None,
+        "revision": revision if revision["returncode"] == 0 else None,
+        "packages": packages,
+        "topology": probe_command(["mx-smi", "topo", "-m"]),
+        "utilization": probe_command(["mx-smi", "--show-usage"]),
         "devices": _mx_smi_records(devices["stdout"]),
         "runtime": inspect_runtime(probe_command),
         "processes": probe_command(["mx-smi", "--show-all-process"]),
         "memory": probe_command(["mx-smi", "--show-memory"]),
         "device_probe": devices,
     }
+    if args.model:
+        model_config = Path(args.model) / "config.json"
+        target["model"] = {"path": args.model, "config": read(model_config) if model_config.is_file() else None}
     if args.output:
         path = Path(args.output)
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -81,6 +99,7 @@ def main():
     probe.add_argument("--python", default=sys.executable)
     probe.add_argument("--sglang-source", default="")
     probe.add_argument("--output")
+    probe.add_argument("--model", help="local checkpoint directory")
     trial = commands.add_parser("trial")
     trial.add_argument("--task", required=True)
     trial.add_argument("--candidate", required=True)
@@ -112,7 +131,7 @@ def main():
         elif args.command == "optimize":
             task = read(args.task)
             facts = discover(argparse.Namespace(
-                python=task["python"], sglang_source=task.get("sglang_source", ""), output=None,
+                python=task["python"], model=task["model"], sglang_source=task.get("sglang_source", ""), output=None,
             ))
             result = optimize(task, read(args.plan), args.output)
             atomic_write_json(args.output / "host.json", facts)

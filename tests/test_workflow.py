@@ -119,6 +119,13 @@ class BenchmarkTests(unittest.TestCase):
         self.assertIn(long, with_functional_checks(task, [probe], baseline=True))
         self.assertIn(long, with_functional_checks(task, [formal]))
 
+    def test_exploratory_overload_is_an_observation(self):
+        raw = {"completed": 1, "median_ttft_ms": 20, "median_tpot_ms": 26,
+               "output_throughput": 100}
+        metrics = normalize(raw, scenario("probe", "L2", False), {"ttft_ms": 100, "tpot_ms": 24})
+        self.assertEqual(metrics["latency_headroom_ms"]["tpot"], -2)
+        self.assertNotIn("sla_passed", metrics)
+
     def test_exact_length_uses_request_detail(self):
         raw = {"completed": 1, "total_input_tokens": 200000, "input_lens": [213464]}
         point = scenario("long", "L1")
@@ -152,6 +159,59 @@ class BenchmarkTests(unittest.TestCase):
 
 
 class OptimizationTests(unittest.TestCase):
+    def test_l2_leading_baseline_still_faces_a_challenger_at_the_formal_load(self):
+        low = scenario("low", "L2", False)
+        high = scenario("high", "L2", False) | {"concurrency": 8}
+        final = scenario("final", "L3") | {"concurrency": 8, "requests": 8}
+        task = {"acceptance_scenarios": [final], "throughput_scenario": "final"}
+        plan = {"baseline": {"id": "base"}, "probes": [low, high],
+                "topology": [{"id": "replicas"}, {"id": "other"}]}
+        scores = {"base": [10, 23, 20], "replicas": [11, 22, 25], "other": [12, 19, 18]}
+
+        def measure(task, candidate, points, output):
+            name = candidate["id"]
+            rows = []
+            for point in points:
+                index = ["low", "high", "final"].index(point["name"])
+                rows.append({"scenario": point["name"], "level": point["level"],
+                             "workload": point, "status": "ok",
+                             "metrics": {"output_throughput": scores[name][index],
+                                         "sla_passed": point["level"] == "L3"}})
+            return {"task": task, "candidate": name, "rows": rows,
+                    "failure": None, "cleanup_ok": True}
+
+        with tempfile.TemporaryDirectory() as directory:
+            result = optimize(task, plan, Path(directory) / "run", measure=measure)
+        self.assertEqual(result["best"]["candidate"], "replicas")
+        self.assertEqual(result["trials"][-1]["candidate"], "replicas")
+
+    def test_failed_parent_prunes_descendants_and_role_change_keeps_sibling_intact(self):
+        probe = scenario("probe", "L2", False)
+        final = scenario("final", "L3")
+        task = {"acceptance_scenarios": [final], "throughput_scenario": "final"}
+        base = {"id": "base", "workers": [
+            {"role": "prefill", "env": {"A": "0"}}, {"role": "decode", "env": {"A": "0"}},
+        ]}
+        plan = {"baseline": base, "probes": [probe], "environment": [
+            {"id": "bad", "env": {"A": "1"}},
+            {"id": "child", "parent": "bad"},
+            {"id": "grandchild", "parent": "child"},
+            {"id": "good", "role": "decode", "env": {"A": "2"}},
+        ]}
+        visits = []
+
+        def measure(task, candidate, points, output):
+            visits.append(candidate["id"])
+            if candidate["id"] == "good":
+                self.assertEqual([w["env"]["A"] for w in candidate["workers"]], ["0", "2"])
+            return {"task": task, "candidate": candidate["id"], "rows": [], "cleanup_ok": True,
+                    "failure": "startup error" if candidate["id"] == "bad" else None}
+
+        with tempfile.TemporaryDirectory() as directory:
+            optimize(task, plan, Path(directory) / "run", measure=measure)
+        self.assertEqual(visits, ["base", "bad", "good", "base"])
+        self.assertEqual([w["env"]["A"] for w in base["workers"]], ["0", "0"])
+
     def test_final_name_collision_is_rejected_before_search(self):
         task = {"acceptance_scenarios": [scenario("shared", "L3")],
                 "throughput_scenario": "shared"}

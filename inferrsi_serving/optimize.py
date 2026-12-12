@@ -10,6 +10,27 @@ from .workflow import run_trial
 STAGES = ("topology", "environment", "cli")
 
 
+def _throughput_probe(task, probes):
+    """Prefer the formal load shape, allowing a cheaper L2 sample count."""
+    points = [point for point in probes if point["level"] == "L2"]
+    explicit = task.get("search_throughput_scenario")
+    if explicit is not None:
+        if not any(point["name"] == explicit for point in points):
+            raise ValueError("search_throughput_scenario must name an L2 probe")
+        return explicit
+    if not points:
+        raise ValueError("provide an L2 probe")
+    target = next(point for point in task["acceptance_scenarios"]
+                  if point["name"] == task["throughput_scenario"])
+    for point in points:
+        if (point.get("backend", "sglang") == target.get("backend", "sglang")
+                and point.get("concurrency") == target.get("concurrency")
+                and point.get("request_rate") == target.get("request_rate")
+                and point.get("dataset_args") == target.get("dataset_args")):
+            return point["name"]
+    return points[0]["name"]
+
+
 def _score(trial, probes, throughput_point):
     observed = {row["scenario"]: row for row in trial["rows"]}
     required = [point for point in probes if point["level"] == "L2" and point.get("acceptance")]
@@ -19,19 +40,34 @@ def _score(trial, probes, throughput_point):
     return passed, metrics.get("output_throughput", 0.0)
 
 
+def _increment(parent, proposal):
+    """Apply overrides only to the intended workers, preserving the measured parent."""
+    candidate = copy.deepcopy(parent)
+    candidate["id"] = proposal["id"]
+    role = proposal.get("role")
+    workers = [worker for worker in candidate["workers"]
+               if role is None or worker.get("role", "worker") == role]
+    if not workers:
+        raise ValueError(f"no deployment worker matches role {role!r}")
+    for worker in workers:
+        if proposal.get("env"):
+            worker["env"] = worker.get("env", {}) | proposal["env"]
+        args = proposal.get("worker_args", [])
+        if args:
+            worker.setdefault("args", []).extend(args)
+    return candidate
+
+
 def optimize(task, plan, root, *, measure=run_trial):
     """Measure valid proposals in order, keep stage winners, and repeat L3 independently."""
     probes = with_functional_checks(task, plan["probes"])
-    points = [point["name"] for point in probes if point["level"] == "L2"]
-    throughput_point = task.get("search_throughput_scenario") or next(iter(points), None)
-    if throughput_point not in points:
-        raise ValueError("search_throughput_scenario must name an L2 probe")
     if any(point["level"] == "L3" for point in probes):
         raise ValueError("search probes are L1/L2; reserve L3 for final trials")
     formal = task["acceptance_scenarios"]
     if (not all(point["level"] == "L3" and point.get("acceptance") for point in formal)
             or task["throughput_scenario"] not in {point["name"] for point in formal}):
         raise ValueError("acceptance_scenarios must contain the named L3 throughput scenario")
+    throughput_point = _throughput_probe(task, probes)
     required_l1 = [point for point in probes if point["level"] == "L1" and point.get("acceptance")]
     final_points = required_l1 + formal
     if len({point["name"] for point in final_points}) != len(final_points):
@@ -82,9 +118,10 @@ def optimize(task, plan, root, *, measure=run_trial):
     best = baseline
     best_score = _score(result, probes, throughput_point)
     ranked = []
-    handoff("baseline", best["id"], "measured")
+    handoff("baseline", best["id"], f"measured using {throughput_point}")
 
     for phase in STAGES:
+        before = len(trials)
         for proposal in plan.get(phase, []):
             if time.monotonic() - started >= search_seconds:
                 break
@@ -99,11 +136,7 @@ def optimize(task, plan, root, *, measure=run_trial):
             if phase == "topology":
                 candidate = proposal
             else:
-                candidate = copy.deepcopy(configurations[parent])
-                candidate["id"] = name
-                candidate["env"] = candidate.get("env", {}) | proposal.get("env", {})
-                for worker in candidate["workers"]:
-                    worker.setdefault("args", []).extend(proposal.get("worker_args", []))
+                candidate = _increment(configurations[parent], proposal)
             configurations[name] = candidate
             result, usable = trial(candidate, probes, phase)
             if usable:
@@ -112,20 +145,14 @@ def optimize(task, plan, root, *, measure=run_trial):
                     ranked.append((score, candidate))
                 if score > best_score:
                     best, best_score = candidate, score
-        handoff(phase, best["id"], "stage complete")
+        handoff(phase, best["id"], f"{len(trials) - before} attempts")
 
-    def passes_final(result, usable):
-        passed_l3 = {row["scenario"] for row in result["rows"]
-                     if row["level"] == "L3" and row.get("metrics", {}).get("sla_passed")}
-        return usable and all(point["name"] in passed_l3 for point in formal)
-
-    baseline_final, usable = trial(baseline, final_points, "final-baseline")
+    trial(baseline, final_points, "final-baseline")
     ranked.sort(key=lambda entry: entry[0], reverse=True)
-    if best["id"] != baseline["id"] or not passes_final(baseline_final, usable):
-        for _, candidate in ranked[:plan.get("final_candidates", 2)]:
-            final_trial, usable = trial(candidate, final_points, "final-candidate")
-            if passes_final(final_trial, usable):
-                break
+    for _, candidate in ranked[:plan.get("final_candidates", 2)]:
+        _, usable = trial(candidate, final_points, "final-candidate")
+        if usable and recommend(task, [trials[-1]])["best"]:
+            break
     result = recommend(task, trials)
     selection = result["best"]
     handoff("final", selection["candidate"] if selection else None, result["status"])
