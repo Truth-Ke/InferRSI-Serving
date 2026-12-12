@@ -88,3 +88,11 @@ A compact proposal plan can look like this (use the real task's measured scenari
   "cli": [{"id": "running-requests-4", "worker_args": ["--max-running-requests", "4"]}]
 }
 ```
+
+### Measurement boundaries
+
+A trial may combine L1 with L2 or L1 with L3. Start a fresh deployment for L3. Use `exact_input_tokens` on a tokenized workload for an exact length check. For a minimum-length test, use `min_input_tokens`. Both refer to the native client’s per-request lengths. The recorded min/max lengths let the Agent spot size drift. Trial exit 1 indicates a required measurement failed, exit 2 indicates a deployment or execution failure. Check SLA separately from measurement completion.
+
+### Claude Code acceptance
+
+Start a new Claude session at the checkout root. Have it run `bash scripts/update-claude.sh` first. This refreshes the editable CLI and the project-local Claude Skill from the same checkout. Verify the printed revision, paths and hashes before loading the Skill and creating a fresh run. On systems with an existing pip-free virtual environment, set `PIP_PYTHON` to a Python interpreter with pip.

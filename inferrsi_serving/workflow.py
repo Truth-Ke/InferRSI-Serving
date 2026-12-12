@@ -125,6 +125,8 @@ def run_trial(task, candidate, scenarios, output: Path):
         raise ValueError("provide at least one scenario")
     if any(item["level"] not in {"L1", "L2", "L3"} for item in scenarios):
         raise ValueError("scenario level must be L1, L2 or L3")
+    if {"L2", "L3"} <= {point["level"] for point in scenarios}:
+        raise ValueError("run L3 in a fresh deployment after L2")
     # Run functional checks before any timing, preserving order within each level.
     scenarios = sorted(scenarios, key=lambda point: point["level"] != "L1")
     source = resolve_sglang_source(task.get("sglang_source", ""))
@@ -188,7 +190,7 @@ def run_trial(task, candidate, scenarios, output: Path):
         cleaned = all(item["status"] == "completed" for item in cleanup.values())
         result = {"task": task, "candidate": candidate.get("id"), "rows": rows, "cleanup": cleanup,
                   "cleanup_ok": cleaned, "failure": failure}
-        if failure:
+        if failure or any(row["status"] == "failed" for row in rows):
             result["failure_logs"] = _failure_logs(output)
         atomic_write_json(output / "trial.json", result)
     return result

@@ -125,8 +125,11 @@ def main():
         print(f"inferrsi-serving: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
-    if args.command == "trial" and (result["failure"] or not result["cleanup_ok"]):
-        return 2
+    if args.command == "trial":
+        if result["failure"] or not result["cleanup_ok"]:
+            return 2
+        if any(row["acceptance"] and row["status"] != "ok" for row in result["rows"]):
+            return 1
     if args.command == "optimize" and result["status"] == "baseline_failed":
         return 2
     return 0

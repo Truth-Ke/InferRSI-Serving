@@ -57,9 +57,16 @@ def normalize(raw, scenario, sla):
             lengths = raw.get(raw_field)
             if not isinstance(lengths, list) or len(lengths) != requested or min(lengths) < expected:
                 raise ValueError(f"cannot confirm {expected} {label} tokens for every request")
+    exact_input = scenario.get("exact_input_tokens")
+    if exact_input is not None and raw.get("input_lens") != [exact_input] * requested:
+        raise ValueError(f"expected exactly {exact_input} input tokens per request")
     if any(raw.get("errors") or []):
         raise ValueError("benchmark reported per-request errors")
     result = {"completed": completed}
+    for key in ("input_lens", "output_lens"):
+        lengths = raw.get(key)
+        if lengths:
+            result[key] = {"min": min(lengths), "max": max(lengths)}
     if scenario["level"] != "L1":
         for key in ("median_ttft_ms", "median_tpot_ms", "output_throughput"):
             result[key] = validate_metric(key, raw.get(key))
@@ -81,6 +88,8 @@ def recommend(task, trials):
     eligible = []
     for trial in trials:
         if trial.get("task") != task or trial["failure"] or not trial["cleanup_ok"]:
+            continue
+        if any(row["level"] == "L2" for row in trial["rows"]):
             continue
         if any(row["level"] == "L1" and row.get("acceptance") and row["status"] != "ok"
                for row in trial["rows"]):

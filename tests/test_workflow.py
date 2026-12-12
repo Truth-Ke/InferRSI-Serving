@@ -109,6 +109,18 @@ class TrialTests(unittest.TestCase):
 
 
 class BenchmarkTests(unittest.TestCase):
+    def test_exact_length_uses_request_detail(self):
+        raw = {"completed": 1, "total_input_tokens": 200000, "input_lens": [213464]}
+        point = scenario("long", "L1")
+        with self.assertRaisesRegex(ValueError, "exactly"):
+            normalize(raw, point | {"exact_input_tokens": 200000}, {})
+        result = normalize(raw, point | {"min_input_tokens": 200000}, {})
+        self.assertEqual(result["input_lens"]["min"], 213464)
+
+    def test_tuning_and_final_need_distinct_processes(self):
+        with self.assertRaisesRegex(ValueError, "fresh deployment"):
+            workflow.run_trial({}, {}, [scenario("search", "L2"), scenario("final", "L3")], None)
+
     def test_required_generation_floor_rejects_truncated_output(self):
         point = scenario("long", "L1") | {"min_input_tokens": 200000, "min_output_tokens": 16}
         raw = {"completed": 1, "input_lens": [200000], "output_lens": [1]}
