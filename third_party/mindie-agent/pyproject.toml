@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "metax-mindie"
+version = "0.1.0"
+description = "MetaX MindIE: profiler / sim / debugger for MetaX MACA GPUs"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Proprietary" }
+dependencies = ["ijson>=3.2", "PyYAML>=6", "packaging>=23"]
+
+[project.optional-dependencies]
+profiling = ["ijson>=3.2"]
+dev = ["pytest>=7", "pytest-timeout>=2", "torch>=2"]
+
+[project.scripts]
+metax-mindie = "metax_mindie.cli:main"
+metax-profiler = "metax_mindie.profiler.__main__:main"
+metax-sim = "metax_mindie.sim.__main__:main"
+metax-debugger = "metax_mindie.debugger.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"metax_mindie.profiler.sources" = ["data/*.json"]
+"metax_mindie.debugger.triage" = ["tables/*.yaml"]
+"metax_mindie.sim" = ["profiles/*.json", "stack_sources/*.json", "data/mcoplib/benchmark/statistics/*.csv"]
+"metax_mindie.sim.stack_sources" = ["*.json"]
+
+[tool.pytest.ini_options]
+markers = ["live_maca: requires a live MetaX MACA host"]
+testpaths = ["tests"]
+addopts = "-q"

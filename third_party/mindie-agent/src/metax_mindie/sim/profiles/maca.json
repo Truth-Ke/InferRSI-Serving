@@ -1,0 +1,2892 @@
+{
+  "schema": "metax-sim-profiles/1",
+  "revision": "2026-12-04",
+  "description": "MACA hardware profiles loaded at runtime by SKU. All rates, thresholds and capabilities are data with provenance; code never branches on a chip name. Unlisted SKUs are N/A.",
+  "field_map": {
+    "hbm_gb": "geometry.hbm_gb",
+    "hbm_bw_gbps": "hbm.measured_bw_gbps",
+    "hbm_theoretical_bw_gbps": "hbm.theoretical_bw_gbps",
+    "matrix_fp16_tflops": "compute.peaks_tflops.fp16.value",
+    "matrix_fp8_tflops": "compute.peaks_tflops.fp8.value",
+    "vector_fp32_tflops": "compute.peaks_tflops.fp32.value",
+    "ap_count": "geometry.ap_count",
+    "l2_mb": "geometry.l2_mb",
+    "smem_kb": "geometry.smem_kb",
+    "warp_size": "geometry.warp_size",
+    "ranks_per_node": "geometry.ranks_per_node",
+    "dies_per_package": "geometry.dies_per_package",
+    "launch_us": "runtime.launch_us.value",
+    "intra_node_bw_gbps": "communication.intra_node_bw_gbps",
+    "inter_node_bw_gbps": "communication.inter_node_bw_gbps"
+  },
+  "catalog": {
+    "schema": "metax-sim-op-catalog/1",
+    "groups": {
+      "norm": {
+        "family": "norm_rope_quant",
+        "ops": [
+          "rms_norm",
+          "fused_add_rms_norm",
+          "fused_add_rmsnorm"
+        ],
+        "provenance": [
+          {
+            "repository": "TileOPs-Metax",
+            "revision": "86be53a7",
+            "relative_path": "src/tileops/manifest/spec/norm.yaml",
+            "source_sha256": "62893bfa7b9184f3d126bfe7b09fc2ef4f710966804c16a11caaa864ef13579d"
+          }
+        ]
+      },
+      "rope": {
+        "family": "norm_rope_quant",
+        "ops": [
+          "apply_rope_pos_ids_cos_sin_cache",
+          "rotary_embedding",
+          "vllm_rotary_embedding",
+          "sgl_rotary_embedding",
+          "fused_rope_fwd"
+        ],
+        "provenance": [
+          {
+            "repository": "TileOPs-Metax",
+            "revision": "86be53a7",
+            "relative_path": "src/tileops/manifest/spec/rope.yaml",
+            "source_sha256": "8d2bc4338e53473f79fb51eb005b0283c3ffd8cc224c3839ee0e5114c3f96fb5"
+          }
+        ]
+      },
+      "quant": {
+        "family": "norm_rope_quant",
+        "ops": [
+          "dynamic_per_token_scaled_fp8_quant",
+          "static_scaled_fp8_quant",
+          "per_token_group_fp8_quant",
+          "silu_and_mul_quant",
+          "convert_fp8",
+          "awq_dequantize",
+          "static_scaled_int8_quant",
+          "dynamic_scaled_int8_quant"
+        ],
+        "provenance": [
+          {
+            "repository": "TileOPs-Metax",
+            "revision": "86be53a7",
+            "relative_path": "src/tileops/manifest/spec/quantization.yaml",
+            "source_sha256": "58273a968e22619e1686adb4d275468e12380aecb5e4315aa042a90777901618"
+          }
+        ]
+      },
+      "elementwise": {
+        "family": "norm_rope_quant",
+        "ops": [
+          "apply_shuffle_mul_sum",
+          "gelu_and_mul",
+          "silu_and_mul",
+          "fatrelu_and_mul",
+          "gelu_fast",
+          "gelu_new",
+          "gelu_quick",
+          "gelu_tanh_and_mul",
+          "situ_and_mul_quant"
+        ],
+        "provenance": [
+          {
+            "repository": "TileOPs-Metax",
+            "revision": "86be53a7",
+            "relative_path": "src/tileops/manifest/spec/norm.yaml",
+            "source_sha256": "62893bfa7b9184f3d126bfe7b09fc2ef4f710966804c16a11caaa864ef13579d"
+          }
+        ]
+      },
+      "moe_combine": {
+        "family": "moe",
+        "ops": [
+          "moe_sum",
+          "moe_sum_reduce",
+          "moe_unpermute",
+          "moe_permute"
+        ],
+        "provenance": [
+          {
+            "repository": "TileOPs-Metax",
+            "revision": "86be53a7",
+            "relative_path": "src/tileops/manifest/spec/moe.yaml",
+            "source_sha256": "2353d1498d2ac5894d885952831bd3e5d378949dbb9ae6e5e37fcadef8b3c675"
+          }
+        ]
+      },
+      "moe_routing": {
+        "family": "moe",
+        "ops": [
+          "moe_fused_gate",
+          "fused_moe_gate_deepseek",
+          "fused_moe_gate_opt",
+          "moe_align_block_size",
+          "batched_moe_align_block_size",
+          "moe_lora_align_block_size",
+          "prepare_moe_input",
+          "masked_moe_activation"
+        ],
+        "provenance": [
+          {
+            "repository": "TileOPs-Metax",
+            "revision": "86be53a7",
+            "relative_path": "src/tileops/manifest/spec/moe.yaml",
+            "source_sha256": "2353d1498d2ac5894d885952831bd3e5d378949dbb9ae6e5e37fcadef8b3c675"
+          }
+        ]
+      },
+      "gemm_quant": {
+        "family": "gemm",
+        "ops": [
+          "awq_gemm",
+          "gptq_gemm",
+          "gptq_marlin_gemm",
+          "cutlass_scaled_mm",
+          "cutlass_scaled_mm_azp",
+          "dsv3_router_gemm",
+          "fp32_router_gemm",
+          "dsv3_fused_a_gemm"
+        ],
+        "provenance": [
+          {
+            "repository": "TileOPs-Metax",
+            "revision": "86be53a7",
+            "relative_path": "src/tileops/manifest/spec/gemm.yaml",
+            "source_sha256": "da7edca798bcf533ae2d39575147ab6e43d4d55125bc5e2e7580a9ee56685234"
+          }
+        ]
+      },
+      "attention_paged": {
+        "family": "attention",
+        "ops": [
+          "paged_attention_v1",
+          "paged_attention_v2",
+          "reshape_and_cache_flash",
+          "concat_and_cache_mla",
+          "fused_mla_normal_kv_element_wise",
+          "fused_mla_absorb_rotary_emb"
+        ],
+        "provenance": [
+          {
+            "repository": "TileOPs-Metax",
+            "revision": "86be53a7",
+            "relative_path": "src/tileops/manifest/spec/attention.yaml",
+            "source_sha256": "b025e92dc9ebd7ac874f97ede69d7ff2a59668fcc07ebd70cdf1c4cd1fb85e07"
+          },
+          {
+            "repository": "mcFlashMLA",
+            "revision": "82c9f1bb",
+            "relative_path": "benchmark/bench_flash_mla.py",
+            "source_sha256": "c62979bade4fdfcdd704cff16341a0f740d245a1971d523f8ac1c84522ad199d"
+          }
+        ]
+      }
+    },
+    "families": {
+      "gemm": {
+        "ops": [
+          "gemm",
+          "linear",
+          "awq_gemm",
+          "gptq_gemm",
+          "gptq_marlin_gemm",
+          "cutlass_scaled_mm",
+          "cutlass_scaled_mm_azp",
+          "dsv3_router_gemm",
+          "fp32_router_gemm",
+          "dsv3_fused_a_gemm",
+          "mctlass_moe_w4a16_gemm_kernel_mnk"
+        ],
+        "memory_group": "gemm_quant",
+        "memory_dominant": false,
+        "provenance": [
+          {
+            "repository": "TileOPs-Metax",
+            "revision": "86be53a7",
+            "relative_path": "src/tileops/manifest/spec/gemm.yaml",
+            "source_sha256": "da7edca798bcf533ae2d39575147ab6e43d4d55125bc5e2e7580a9ee56685234"
+          }
+        ]
+      },
+      "attention": {
+        "ops": [
+          "attention",
+          "gqa",
+          "mha",
+          "mla",
+          "flash_attention",
+          "flash_mla",
+          "paged_attention",
+          "paged_attention_v1",
+          "paged_attention_v2",
+          "reshape_and_cache_flash",
+          "concat_and_cache_mla",
+          "fused_mla_absorb_rotary_emb",
+          "fused_mla_normal_kv_element_wise"
+        ],
+        "memory_group": "attention_paged",
+        "memory_dominant": false,
+        "softmax_flops_per_score": 5.0,
+        "provenance": [
+          {
+            "repository": "TileOPs-Metax",
+            "revision": "86be53a7",
+            "relative_path": "src/tileops/manifest/spec/attention.yaml",
+            "source_sha256": "b025e92dc9ebd7ac874f97ede69d7ff2a59668fcc07ebd70cdf1c4cd1fb85e07"
+          },
+          {
+            "repository": "mcFlashMLA",
+            "revision": "82c9f1bb",
+            "relative_path": "benchmark/bench_flash_mla.py",
+            "source_sha256": "c62979bade4fdfcdd704cff16341a0f740d245a1971d523f8ac1c84522ad199d"
+          }
+        ]
+      },
+      "moe": {
+        "ops": [
+          "moe",
+          "moe_expert_gemm",
+          "grouped_gemm",
+          "moe_fused_gate",
+          "fused_moe_gate_deepseek",
+          "fused_moe_gate_opt",
+          "moe_align_block_size",
+          "batched_moe_align_block_size",
+          "moe_permute",
+          "moe_unpermute",
+          "moe_sum",
+          "moe_sum_reduce",
+          "prepare_moe_input",
+          "moe_lora_align_block_size",
+          "masked_moe_activation"
+        ],
+        "memory_group": "moe_combine",
+        "memory_dominant": false,
+        "work_kind": "expert_gemm",
+        "op_work_kinds": {
+          "moe_fused_gate": "routing",
+          "fused_moe_gate_deepseek": "routing",
+          "fused_moe_gate_opt": "routing",
+          "moe_align_block_size": "routing",
+          "batched_moe_align_block_size": "routing",
+          "moe_lora_align_block_size": "routing",
+          "prepare_moe_input": "routing",
+          "masked_moe_activation": "routing",
+          "moe_sum": "combine",
+          "moe_sum_reduce": "combine",
+          "moe_unpermute": "combine",
+          "moe_permute": "combine"
+        },
+        "op_memory_groups": {
+          "moe_fused_gate": "moe_routing",
+          "fused_moe_gate_deepseek": "moe_routing",
+          "fused_moe_gate_opt": "moe_routing",
+          "moe_align_block_size": "moe_routing",
+          "batched_moe_align_block_size": "moe_routing",
+          "moe_lora_align_block_size": "moe_routing",
+          "prepare_moe_input": "moe_routing",
+          "masked_moe_activation": "moe_combine"
+        },
+        "provenance": [
+          {
+            "repository": "TileOPs-Metax",
+            "revision": "86be53a7",
+            "relative_path": "src/tileops/manifest/spec/moe.yaml",
+            "source_sha256": "2353d1498d2ac5894d885952831bd3e5d378949dbb9ae6e5e37fcadef8b3c675"
+          },
+          {
+            "repository": "vLLM-metax",
+            "revision": "2b99eff7",
+            "relative_path": "docs/release/0.24.0/en.md",
+            "source_sha256": "ab50c0576e9b34ce900497162ca6e28fae8685a32b4d082958d283a6b8eb8b3d"
+          },
+          {
+            "repository": "vLLM-metax",
+            "revision": "2b99eff7",
+            "relative_path": "docs/release/0.29.0/en.md",
+            "source_sha256": "05422b440a3e2e8a2d80cd38c4fbd080b9f3c4d96cf5872b9615ef4bfa267e94"
+          }
+        ]
+      },
+      "norm_rope_quant": {
+        "ops": [
+          "rms_norm",
+          "fused_add_rms_norm",
+          "fused_add_rmsnorm",
+          "qk_rms_norm",
+          "apply_rope_pos_ids_cos_sin_cache",
+          "rotary_embedding",
+          "vllm_rotary_embedding",
+          "sgl_rotary_embedding",
+          "fused_rope_fwd",
+          "dynamic_per_token_scaled_fp8_quant",
+          "static_scaled_fp8_quant",
+          "per_token_group_fp8_quant",
+          "silu_and_mul_quant",
+          "convert_fp8",
+          "awq_dequantize",
+          "static_scaled_int8_quant",
+          "dynamic_scaled_int8_quant",
+          "apply_shuffle_mul_sum",
+          "gelu_and_mul",
+          "silu_and_mul",
+          "fatrelu_and_mul",
+          "situ_and_mul_quant",
+          "fused_add_rms_norm_static_fp8_quant",
+          "rms_norm_dynamic_per_token_quant",
+          "norm_rope_quant"
+        ],
+        "memory_group": "norm",
+        "memory_dominant": true,
+        "work_kind": "norm",
+        "op_work_kinds": {
+          "rms_norm": "norm",
+          "qk_rms_norm": "norm",
+          "fused_add_rms_norm": "fused_add_norm",
+          "fused_add_rmsnorm": "fused_add_norm",
+          "apply_rope_pos_ids_cos_sin_cache": "rope",
+          "rotary_embedding": "rope",
+          "vllm_rotary_embedding": "rope",
+          "sgl_rotary_embedding": "rope",
+          "fused_rope_fwd": "rope",
+          "dynamic_per_token_scaled_fp8_quant": "quant",
+          "static_scaled_fp8_quant": "quant",
+          "per_token_group_fp8_quant": "quant",
+          "silu_and_mul_quant": "quant",
+          "convert_fp8": "quant",
+          "awq_dequantize": "quant",
+          "static_scaled_int8_quant": "quant",
+          "dynamic_scaled_int8_quant": "quant",
+          "apply_shuffle_mul_sum": "elementwise",
+          "gelu_and_mul": "elementwise",
+          "silu_and_mul": "elementwise",
+          "fatrelu_and_mul": "elementwise",
+          "situ_and_mul_quant": "elementwise",
+          "fused_add_rms_norm_static_fp8_quant": "fused_norm_rope",
+          "rms_norm_dynamic_per_token_quant": "fused_norm_rope"
+        },
+        "op_memory_groups": {
+          "apply_rope_pos_ids_cos_sin_cache": "rope",
+          "rotary_embedding": "rope",
+          "vllm_rotary_embedding": "rope",
+          "sgl_rotary_embedding": "rope",
+          "fused_rope_fwd": "rope",
+          "dynamic_per_token_scaled_fp8_quant": "quant",
+          "static_scaled_fp8_quant": "quant",
+          "per_token_group_fp8_quant": "quant",
+          "silu_and_mul_quant": "quant",
+          "convert_fp8": "quant",
+          "awq_dequantize": "quant",
+          "static_scaled_int8_quant": "quant",
+          "dynamic_scaled_int8_quant": "quant",
+          "apply_shuffle_mul_sum": "elementwise",
+          "gelu_and_mul": "elementwise",
+          "silu_and_mul": "elementwise",
+          "fatrelu_and_mul": "elementwise",
+          "situ_and_mul_quant": "elementwise"
+        },
+        "provenance": [
+          {
+            "repository": "TileOPs-Metax",
+            "revision": "86be53a7",
+            "relative_path": "src/tileops/manifest/spec/norm.yaml",
+            "source_sha256": "62893bfa7b9184f3d126bfe7b09fc2ef4f710966804c16a11caaa864ef13579d"
+          },
+          {
+            "repository": "TileOPs-Metax",
+            "revision": "86be53a7",
+            "relative_path": "src/tileops/manifest/spec/rope.yaml",
+            "source_sha256": "8d2bc4338e53473f79fb51eb005b0283c3ffd8cc224c3839ee0e5114c3f96fb5"
+          },
+          {
+            "repository": "TileOPs-Metax",
+            "revision": "86be53a7",
+            "relative_path": "src/tileops/manifest/spec/quantization.yaml",
+            "source_sha256": "58273a968e22619e1686adb4d275468e12380aecb5e4315aa042a90777901618"
+          }
+        ]
+      },
+      "communication": {
+        "ops": [
+          "allreduce",
+          "allgather",
+          "reducescatter",
+          "alltoall",
+          "broadcast",
+          "mccl_allreduce",
+          "mccl_allgather",
+          "mccl_reducescatter",
+          "mccl_alltoall",
+          "deepep_dispatch",
+          "deepep_combine"
+        ],
+        "memory_group": null,
+        "memory_dominant": false,
+        "provenance": [
+          {
+            "repository": "metax_agent4kernel_all",
+            "revision": "local-snapshot",
+            "relative_path": "metax_atomic_skills/skills/mccl-single-node-performance-check/references/execution-contract.md",
+            "source_sha256": "a0da7de5301de5513f57a60142623d89df6b1283a0e610ff355dfb6079487903"
+          },
+          {
+            "repository": "DeepEP",
+            "revision": "3885404f",
+            "relative_path": "README.md",
+            "source_sha256": "94147964390f65ecf90ef99c5ffd4729fe70514f9428f2d51183bc12e3d57480"
+          }
+        ]
+      }
+    }
+  },
+  "calibration_policy": {
+    "schema": "metax-sim-calibration-policy/1",
+    "path_contract": {
+      "measured_ops.path": "relative to measured_ops.source_root",
+      "measured_ops.source_root": "`bundled:<subdir>` resolves to the Sim package data directory; any other value is relative to the repository root unless absolute",
+      "source_root_override": "CLI --source-root replaces measured_ops.source_root for every SKU; pass the measured source tree root, not the enclosing monorepo root"
+    },
+    "holdout": {
+      "ratio": 0.25,
+      "seed": 20261204,
+      "identity_fields": [
+        "op_name",
+        "dtype",
+        "shape"
+      ]
+    },
+    "quality": {
+      "min_gpu_time_s": 2e-05
+    },
+    "fit": {
+      "bandwidth_percentile": 95,
+      "launch_percentile": 1,
+      "efficiency_cap": 1.0,
+      "holdout_tolerance_relative": 0.5,
+      "holdout_min_samples": 8,
+      "holdout_verdict_groups": [
+        "norm",
+        "rope",
+        "elementwise",
+        "moe_combine"
+      ],
+      "compute_floor_min_m": 128,
+      "compute_floor_percentile": 90,
+      "compute_floor_group": "gemm_quant",
+      "compute_floor_ops": null,
+      "compute_floor_shape_formats": [
+        "M=<int> N=<int> K=<int>",
+        "(M N K)",
+        "[M, N, K]",
+        "(MxNxK)"
+      ],
+      "envelope_groups": [
+        "norm",
+        "rope",
+        "elementwise",
+        "moe_combine"
+      ],
+      "dense_compute_groups": [
+        "gemm"
+      ]
+    }
+  },
+  "skus": {
+    "C500": {
+      "sku": "C500",
+      "display_name": "MetaX C500",
+      "aliases": [
+        "C500",
+        "MXC500",
+        "MetaX C500"
+      ],
+      "arch_family": "MACA",
+      "calibration_status": "calibrated",
+      "geometry": {
+        "hbm_gb": 64,
+        "ap_count": 104,
+        "l2_mb": 8,
+        "smem_kb": 64,
+        "warp_size": 64,
+        "ranks_per_node": 8,
+        "dies_per_package": 1
+      },
+      "hbm": {
+        "theoretical_bw_gbps": 1550,
+        "measured_bw_gbps": 1471.2750478100422,
+        "theoretical_scope": "HBM2e datasheet",
+        "datasheet_source": {
+          "repository": "mcoplib",
+          "revision": "39511c53",
+          "relative_path": "Skills/optimized-cuda-kernels/references/c500-optimization-guide.md",
+          "source_sha256": "7072dda2f3b9a307d8c552f1c8b0aadcd6d26c34d045e78df228dd33563b20a2"
+        },
+        "quality_bw_ceiling_gbps": 1550.0,
+        "measured_bw_label": "measured_effective_envelope",
+        "reference_effective_bw_gbps": {
+          "low": 600.0,
+          "high": 800.0,
+          "source": {
+            "repository": "metax_agent4kernel_all",
+            "revision": "local-snapshot",
+            "relative_path": "vllm_opt_skill/skills/vllm-baseline-hotspot-analysis/scripts/hardware_specs/maca_c500.json",
+            "source_sha256": "87785e37eb756814437e59464a856e15f41363fe07bc006c4974a46b6dddfb70"
+          },
+          "note": "skill-package estimate; superseded for modeling by the measured per-op envelope but retained as evidence"
+        },
+        "reference_theoretical_bw_gbps": {
+          "value": 1200.0,
+          "source": {
+            "repository": "metax_agent4kernel_all",
+            "revision": "local-snapshot",
+            "relative_path": "vllm_opt_skill/skills/vllm-baseline-hotspot-analysis/scripts/hardware_specs/maca_c500.json",
+            "source_sha256": "87785e37eb756814437e59464a856e15f41363fe07bc006c4974a46b6dddfb70"
+          },
+          "note": "conflicts with the 1.55 TB/s HBM2e guide; the profile keeps the guide value and records the conflict"
+        }
+      },
+      "compute": {
+        "reference_skill_estimate": {
+          "frequency_mhz": 955,
+          "fp16_tflops": 300.0,
+          "source": {
+            "repository": "metax_agent4kernel_all",
+            "revision": "local-snapshot",
+            "relative_path": "vllm_opt_skill/skills/vllm-baseline-hotspot-analysis/scripts/hardware_specs/maca_c500.json",
+            "source_sha256": "87785e37eb756814437e59464a856e15f41363fe07bc006c4974a46b6dddfb70"
+          },
+          "note": "external skill estimate; conflicts with the wiki 1125 MHz derivation below; retained as non-binding provenance, not used for modeling"
+        },
+        "peaks_tflops": {
+          "fp16": {
+            "value": 119.808,
+            "basis": "derived_theoretical",
+            "evidence_strength": "derived",
+            "derivation": {
+              "mma": "16x16x16",
+              "flops_per_mma": 8192,
+              "cycles_per_mma": 32,
+              "ap_count": 104,
+              "peu_per_ap": 4,
+              "clock_mhz": 1125
+            },
+            "provenance": [
+              {
+                "repository": "metax_agent4kernel_all",
+                "revision": "local-snapshot",
+                "relative_path": "metax_kernelopt_wiki/wiki/SUMMARY.md",
+                "source_sha256": "c0a031ccf09cbe2f5b4d915506e3af3c7b0ec7f4633e7131dffd63ff3f21b97c"
+              },
+              {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "Skills/optimized-cuda-kernels/references/c500-optimization-guide.md",
+                "source_sha256": "7072dda2f3b9a307d8c552f1c8b0aadcd6d26c34d045e78df228dd33563b20a2"
+              }
+            ]
+          },
+          "bf16": {
+            "value": 119.808,
+            "basis": "derived_theoretical",
+            "evidence_strength": "derived",
+            "derivation": {
+              "mma": "16x16x16",
+              "flops_per_mma": 8192,
+              "cycles_per_mma": 32,
+              "ap_count": 104,
+              "peu_per_ap": 4,
+              "clock_mhz": 1125
+            },
+            "provenance": [
+              {
+                "repository": "metax_agent4kernel_all",
+                "revision": "local-snapshot",
+                "relative_path": "metax_kernelopt_wiki/wiki/SUMMARY.md",
+                "source_sha256": "c0a031ccf09cbe2f5b4d915506e3af3c7b0ec7f4633e7131dffd63ff3f21b97c"
+              },
+              {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "Skills/optimized-cuda-kernels/references/c500-optimization-guide.md",
+                "source_sha256": "7072dda2f3b9a307d8c552f1c8b0aadcd6d26c34d045e78df228dd33563b20a2"
+              }
+            ]
+          },
+          "tf32": {
+            "value": 59.904,
+            "basis": "derived_theoretical",
+            "evidence_strength": "derived",
+            "derivation": {
+              "mma": "16x16x8",
+              "flops_per_mma": 4096,
+              "cycles_per_mma": 32,
+              "ap_count": 104,
+              "peu_per_ap": 4,
+              "clock_mhz": 1125
+            },
+            "provenance": [
+              {
+                "repository": "metax_agent4kernel_all",
+                "revision": "local-snapshot",
+                "relative_path": "metax_kernelopt_wiki/wiki/SUMMARY.md",
+                "source_sha256": "c0a031ccf09cbe2f5b4d915506e3af3c7b0ec7f4633e7131dffd63ff3f21b97c"
+              },
+              {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "Skills/optimized-cuda-kernels/references/c500-optimization-guide.md",
+                "source_sha256": "7072dda2f3b9a307d8c552f1c8b0aadcd6d26c34d045e78df228dd33563b20a2"
+              }
+            ]
+          },
+          "fp8": {
+            "value": 239.616,
+            "basis": "derived_theoretical",
+            "evidence_strength": "derived",
+            "derivation": {
+              "mma": "16x16x32",
+              "flops_per_mma": 16384,
+              "cycles_per_mma": 32,
+              "ap_count": 104,
+              "peu_per_ap": 4,
+              "clock_mhz": 1125
+            },
+            "provenance": [
+              {
+                "repository": "metax_agent4kernel_all",
+                "revision": "local-snapshot",
+                "relative_path": "metax_kernelopt_wiki/wiki/SUMMARY.md",
+                "source_sha256": "c0a031ccf09cbe2f5b4d915506e3af3c7b0ec7f4633e7131dffd63ff3f21b97c"
+              },
+              {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "Skills/optimized-cuda-kernels/references/c500-optimization-guide.md",
+                "source_sha256": "7072dda2f3b9a307d8c552f1c8b0aadcd6d26c34d045e78df228dd33563b20a2"
+              }
+            ]
+          },
+          "int8": {
+            "value": 239.616,
+            "basis": "derived_theoretical",
+            "evidence_strength": "derived",
+            "derivation": {
+              "mma": "16x16x32",
+              "flops_per_mma": 16384,
+              "cycles_per_mma": 32,
+              "ap_count": 104,
+              "peu_per_ap": 4,
+              "clock_mhz": 1125
+            },
+            "provenance": [
+              {
+                "repository": "metax_agent4kernel_all",
+                "revision": "local-snapshot",
+                "relative_path": "metax_kernelopt_wiki/wiki/SUMMARY.md",
+                "source_sha256": "c0a031ccf09cbe2f5b4d915506e3af3c7b0ec7f4633e7131dffd63ff3f21b97c"
+              },
+              {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "Skills/optimized-cuda-kernels/references/c500-optimization-guide.md",
+                "source_sha256": "7072dda2f3b9a307d8c552f1c8b0aadcd6d26c34d045e78df228dd33563b20a2"
+              }
+            ]
+          },
+          "fp32": {
+            "value": 15.552,
+            "basis": "derived_theoretical",
+            "evidence_strength": "derived",
+            "derivation": {
+              "cores": 6912,
+              "flops_per_core_cycle": 2,
+              "clock_mhz": 1125
+            },
+            "provenance": [
+              {
+                "repository": "metax_agent4kernel_all",
+                "revision": "local-snapshot",
+                "relative_path": "metax_kernelopt_wiki/wiki/SUMMARY.md",
+                "source_sha256": "c0a031ccf09cbe2f5b4d915506e3af3c7b0ec7f4633e7131dffd63ff3f21b97c"
+              },
+              {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "Skills/optimized-cuda-kernels/references/c500-optimization-guide.md",
+                "source_sha256": "7072dda2f3b9a307d8c552f1c8b0aadcd6d26c34d045e78df228dd33563b20a2"
+              }
+            ]
+          }
+        },
+        "calibrated_peaks_tflops": {},
+        "gap": "no measured dense-precision GEMM/attention throughput calibration yet"
+      },
+      "runtime": {
+        "launch_us": {
+          "value": 11.040390128362922,
+          "method": "p1_of_measured_gpu_time",
+          "n": 1870,
+          "source": {
+            "repository": "mcoplib",
+            "revision": "39511c53",
+            "relative_path": "benchmark/statistics/mcoplib_ops_performance_C500.csv",
+            "source_sha256": "9931f7d69ab151e350671ee9e3529f56527356f7557f50a3e6698393a3d79f36"
+          }
+        }
+      },
+      "capabilities": {
+        "attention": {
+          "fa2": true,
+          "fa3": false,
+          "fp8_kv_cache": false,
+          "flashmla_variants": [
+            "xcore1000"
+          ]
+        },
+        "moe": {
+          "weight_formats": [
+            "bf16",
+            "fp16",
+            "fp8",
+            "w8a8",
+            "w4a16",
+            "w4a8"
+          ]
+        },
+        "communication": {
+          "mccl": true,
+          "deepep": false
+        }
+      },
+      "communication": {
+        "mccl_busbw_threshold_gbps": {
+          "default": 310.0,
+          "4": 180.0,
+          "source": {
+            "repository": "metax_agent4kernel_all",
+            "revision": "local-snapshot",
+            "relative_path": "metax_atomic_skills/skills/mccl-single-node-performance-check/references/execution-contract.md",
+            "source_sha256": "a0da7de5301de5513f57a60142623d89df6b1283a0e610ff355dfb6079487903"
+          }
+        },
+        "alpha_us": null,
+        "measured_busbw_gbps": null,
+        "link_bw_gbps": null,
+        "provenance": [
+          {
+            "repository": "metax_agent4kernel_all",
+            "revision": "local-snapshot",
+            "relative_path": "metax_atomic_skills/skills/mccl-single-node-performance-check/references/execution-contract.md",
+            "source_sha256": "a0da7de5301de5513f57a60142623d89df6b1283a0e610ff355dfb6079487903"
+          }
+        ],
+        "intra_node_bw_gbps": null,
+        "inter_node_bw_gbps": null
+      },
+      "calibration": {
+        "measured_ops": {
+          "repository": "mcoplib",
+          "revision": "39511c53",
+          "relative_path": "benchmark/statistics/mcoplib_ops_performance_C500.csv",
+          "source_sha256": "9931f7d69ab151e350671ee9e3529f56527356f7557f50a3e6698393a3d79f36",
+          "source_root": "bundled:mcoplib",
+          "path": "benchmark/statistics/mcoplib_ops_performance_C500.csv"
+        },
+        "fit": {
+          "schema": "metax-sim.calibration-fit/1",
+          "sku": "C500",
+          "status": "ok",
+          "source": {
+            "repository": "mcoplib",
+            "revision": "39511c53",
+            "relative_path": "benchmark/statistics/mcoplib_ops_performance_C500.csv",
+            "source_sha256": "9931f7d69ab151e350671ee9e3529f56527356f7557f50a3e6698393a3d79f36"
+          },
+          "source_rows": 2536,
+          "partition_counts": {
+            "shared": 0,
+            "train": 1870,
+            "heldout": 666
+          },
+          "quality": {
+            "min_gpu_time_s": 2e-05,
+            "bw_ceiling_gbps": 1550.0,
+            "rows_above_ceiling_rejected": 13,
+            "usable_rows": 1712,
+            "heldout_usable_rows": 584
+          },
+          "hbm": {
+            "measured_bw_gbps": 1471.2750478100422,
+            "theoretical_bw_gbps": 1550,
+            "calibration": 0.9492097082645433,
+            "method": "max_over_declared_stream_groups_of_p95_measured_global_mem_bw",
+            "envelope_groups": [
+              "norm",
+              "rope",
+              "elementwise",
+              "moe_combine"
+            ],
+            "label": "measured_effective_envelope",
+            "ceiling_gbps": 1550.0,
+            "rows_above_ceiling_rejected": 13,
+            "source": {
+              "repository": "mcoplib",
+              "revision": "39511c53",
+              "relative_path": "benchmark/statistics/mcoplib_ops_performance_C500.csv",
+              "source_sha256": "9931f7d69ab151e350671ee9e3529f56527356f7557f50a3e6698393a3d79f36"
+            }
+          },
+          "launch": {
+            "floor_us": 11.040390128362922,
+            "method": "p1_of_measured_gpu_time",
+            "n": 1870,
+            "source": {
+              "repository": "mcoplib",
+              "revision": "39511c53",
+              "relative_path": "benchmark/statistics/mcoplib_ops_performance_C500.csv",
+              "source_sha256": "9931f7d69ab151e350671ee9e3529f56527356f7557f50a3e6698393a3d79f36"
+            }
+          },
+          "groups": {
+            "norm": {
+              "n": 81,
+              "p95_gbps": 1297.969635989697,
+              "max_gbps": 1427.5662498036997,
+              "achieved_bw_gbps": 1297.969635989697,
+              "efficiency": 0.8822073329672068,
+              "percentile": 95.0,
+              "source": {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "benchmark/statistics/mcoplib_ops_performance_C500.csv",
+                "source_sha256": "9931f7d69ab151e350671ee9e3529f56527356f7557f50a3e6698393a3d79f36"
+              },
+              "partition": "train",
+              "family": "norm_rope_quant"
+            },
+            "rope": {
+              "n": 59,
+              "p95_gbps": 1296.7983413238405,
+              "max_gbps": 1424.0064511962562,
+              "achieved_bw_gbps": 1296.7983413238405,
+              "efficiency": 0.881411224403006,
+              "percentile": 95.0,
+              "source": {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "benchmark/statistics/mcoplib_ops_performance_C500.csv",
+                "source_sha256": "9931f7d69ab151e350671ee9e3529f56527356f7557f50a3e6698393a3d79f36"
+              },
+              "partition": "train",
+              "family": "norm_rope_quant"
+            },
+            "quant": {
+              "n": 52,
+              "p95_gbps": 1148.386676946022,
+              "max_gbps": 1476.2709843775506,
+              "achieved_bw_gbps": 1148.386676946022,
+              "efficiency": 0.780538403512904,
+              "percentile": 95.0,
+              "source": {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "benchmark/statistics/mcoplib_ops_performance_C500.csv",
+                "source_sha256": "9931f7d69ab151e350671ee9e3529f56527356f7557f50a3e6698393a3d79f36"
+              },
+              "partition": "train",
+              "family": "norm_rope_quant"
+            },
+            "elementwise": {
+              "n": 93,
+              "p95_gbps": 1441.754387136085,
+              "max_gbps": 1470.2102435656325,
+              "achieved_bw_gbps": 1441.754387136085,
+              "efficiency": 0.9799353215988417,
+              "percentile": 95.0,
+              "source": {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "benchmark/statistics/mcoplib_ops_performance_C500.csv",
+                "source_sha256": "9931f7d69ab151e350671ee9e3529f56527356f7557f50a3e6698393a3d79f36"
+              },
+              "partition": "train",
+              "family": "norm_rope_quant"
+            },
+            "moe_combine": {
+              "n": 56,
+              "p95_gbps": 1471.2750478100422,
+              "max_gbps": 1489.4228110336142,
+              "achieved_bw_gbps": 1471.2750478100422,
+              "efficiency": 1.0,
+              "percentile": 95.0,
+              "source": {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "benchmark/statistics/mcoplib_ops_performance_C500.csv",
+                "source_sha256": "9931f7d69ab151e350671ee9e3529f56527356f7557f50a3e6698393a3d79f36"
+              },
+              "partition": "train",
+              "family": "moe"
+            },
+            "moe_routing": {
+              "n": 119,
+              "p95_gbps": 31.379905372952344,
+              "max_gbps": 174.54986551963182,
+              "achieved_bw_gbps": 31.379905372952344,
+              "efficiency": 0.021328374609261933,
+              "percentile": 95.0,
+              "source": {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "benchmark/statistics/mcoplib_ops_performance_C500.csv",
+                "source_sha256": "9931f7d69ab151e350671ee9e3529f56527356f7557f50a3e6698393a3d79f36"
+              },
+              "partition": "train",
+              "family": "moe"
+            },
+            "gemm_quant": {
+              "n": 56,
+              "p95_gbps": 470.25873965767744,
+              "max_gbps": 557.4539066327744,
+              "achieved_bw_gbps": 470.25873965767744,
+              "efficiency": 0.3196266669224401,
+              "percentile": 95.0,
+              "source": {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "benchmark/statistics/mcoplib_ops_performance_C500.csv",
+                "source_sha256": "9931f7d69ab151e350671ee9e3529f56527356f7557f50a3e6698393a3d79f36"
+              },
+              "partition": "train",
+              "family": "gemm"
+            },
+            "attention_paged": {
+              "n": 50,
+              "p95_gbps": 1373.552093090439,
+              "max_gbps": 1452.301365020197,
+              "achieved_bw_gbps": 1373.552093090439,
+              "efficiency": 0.9335794113649507,
+              "percentile": 95.0,
+              "source": {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "benchmark/statistics/mcoplib_ops_performance_C500.csv",
+                "source_sha256": "9931f7d69ab151e350671ee9e3529f56527356f7557f50a3e6698393a3d79f36"
+              },
+              "partition": "train",
+              "family": "attention"
+            }
+          },
+          "compute": {
+            "status": "measured_floor",
+            "measured_floor_tflops": 136.913654323406,
+            "max_tflops": 138.54983566646575,
+            "n": 14,
+            "min_m": 128,
+            "percentile": 90.0,
+            "group": "gemm_quant",
+            "by_dtype": {
+              "fp16": {
+                "measured_floor_tflops": 136.913654323406,
+                "max_tflops": 138.54983566646575,
+                "n": 14
+              }
+            },
+            "shape_formats": [
+              "M=<int> N=<int> K=<int>",
+              "(M N K)",
+              "[M, N, K]",
+              "(MxNxK)"
+            ],
+            "method": "percentile_2MNK_over_measured_gpu_time",
+            "note": "a measured sustained lower bound over declared compute-floor GEMM rows with M >= min_m; not a dense-precision peak and not used as one",
+            "source": {
+              "repository": "mcoplib",
+              "revision": "39511c53",
+              "relative_path": "benchmark/statistics/mcoplib_ops_performance_C500.csv",
+              "source_sha256": "9931f7d69ab151e350671ee9e3529f56527356f7557f50a3e6698393a3d79f36"
+            }
+          },
+          "holdout": {
+            "status": "scored",
+            "tolerance_relative": 0.5,
+            "min_samples": 8,
+            "verdict_groups": [
+              "norm",
+              "rope",
+              "elementwise",
+              "moe_combine"
+            ],
+            "verdict": "within_tolerance",
+            "groups": {
+              "norm": {
+                "status": "scored",
+                "train_p95_gbps": 1297.969635989697,
+                "heldout_p95_gbps": 1381.290638449943,
+                "relative_delta": 0.06419333715515918,
+                "n_train": 81,
+                "n_heldout": 16
+              },
+              "rope": {
+                "status": "scored",
+                "train_p95_gbps": 1296.7983413238405,
+                "heldout_p95_gbps": 1361.100214281038,
+                "relative_delta": 0.04958509808977296,
+                "n_train": 59,
+                "n_heldout": 9
+              },
+              "quant": {
+                "status": "scored",
+                "train_p95_gbps": 1148.386676946022,
+                "heldout_p95_gbps": 1338.6237485662834,
+                "relative_delta": 0.16565593753331506,
+                "n_train": 52,
+                "n_heldout": 22
+              },
+              "elementwise": {
+                "status": "scored",
+                "train_p95_gbps": 1441.754387136085,
+                "heldout_p95_gbps": 1159.10126808876,
+                "relative_delta": 0.19604803811888505,
+                "n_train": 93,
+                "n_heldout": 28
+              },
+              "moe_combine": {
+                "status": "scored",
+                "train_p95_gbps": 1471.2750478100422,
+                "heldout_p95_gbps": 1450.757219812943,
+                "relative_delta": 0.013945609984781173,
+                "n_train": 56,
+                "n_heldout": 21
+              },
+              "moe_routing": {
+                "status": "scored",
+                "train_p95_gbps": 31.379905372952344,
+                "heldout_p95_gbps": 27.791317301109302,
+                "relative_delta": 0.11435942936068237,
+                "n_train": 119,
+                "n_heldout": 50
+              },
+              "gemm_quant": {
+                "status": "scored",
+                "train_p95_gbps": 470.25873965767744,
+                "heldout_p95_gbps": 352.76828726318007,
+                "relative_delta": 0.2498421453687899,
+                "n_train": 56,
+                "n_heldout": 16
+              },
+              "attention_paged": {
+                "status": "scored",
+                "train_p95_gbps": 1373.552093090439,
+                "heldout_p95_gbps": 1427.604728674546,
+                "relative_delta": 0.039352446737197164,
+                "n_train": 50,
+                "n_heldout": 25
+              }
+            }
+          }
+        },
+        "quality_bw_ceiling_gbps": 1550.0
+      },
+      "provenance": [
+        {
+          "repository": "mcoplib",
+          "revision": "39511c53",
+          "relative_path": "Skills/optimized-cuda-kernels/references/c500-optimization-guide.md",
+          "source_sha256": "7072dda2f3b9a307d8c552f1c8b0aadcd6d26c34d045e78df228dd33563b20a2"
+        },
+        {
+          "repository": "metax_agent4kernel_all",
+          "revision": "local-snapshot",
+          "relative_path": "metax_kernelopt_wiki/wiki/SUMMARY.md",
+          "source_sha256": "c0a031ccf09cbe2f5b4d915506e3af3c7b0ec7f4633e7131dffd63ff3f21b97c"
+        },
+        {
+          "repository": "metax_agent4kernel_all",
+          "revision": "local-snapshot",
+          "relative_path": "vllm_opt_skill/skills/vllm-baseline-hotspot-analysis/scripts/hardware_specs/maca_c500.json",
+          "source_sha256": "87785e37eb756814437e59464a856e15f41363fe07bc006c4974a46b6dddfb70"
+        },
+        {
+          "repository": "mcoplib",
+          "revision": "39511c53",
+          "relative_path": "benchmark/statistics/mcoplib_ops_performance_C500.csv",
+          "source_sha256": "9931f7d69ab151e350671ee9e3529f56527356f7557f50a3e6698393a3d79f36",
+          "source_root": "bundled:mcoplib",
+          "path": "benchmark/statistics/mcoplib_ops_performance_C500.csv"
+        },
+        {
+          "repository": "vLLM-metax",
+          "revision": "2b99eff7",
+          "relative_path": "docs/release/0.29.0/en.md",
+          "source_sha256": "05422b440a3e2e8a2d80cd38c4fbd080b9f3c4d96cf5872b9615ef4bfa267e94"
+        },
+        {
+          "repository": "TileOPs-Metax",
+          "revision": "86be53a7",
+          "relative_path": "src/tileops/manifest/spec/gemm.yaml",
+          "source_sha256": "da7edca798bcf533ae2d39575147ab6e43d4d55125bc5e2e7580a9ee56685234"
+        },
+        {
+          "repository": "TileOPs-Metax",
+          "revision": "86be53a7",
+          "relative_path": "src/tileops/manifest/spec/attention.yaml",
+          "source_sha256": "b025e92dc9ebd7ac874f97ede69d7ff2a59668fcc07ebd70cdf1c4cd1fb85e07"
+        },
+        {
+          "repository": "TileOPs-Metax",
+          "revision": "86be53a7",
+          "relative_path": "src/tileops/manifest/spec/norm.yaml",
+          "source_sha256": "62893bfa7b9184f3d126bfe7b09fc2ef4f710966804c16a11caaa864ef13579d"
+        },
+        {
+          "repository": "TileOPs-Metax",
+          "revision": "86be53a7",
+          "relative_path": "src/tileops/manifest/spec/rope.yaml",
+          "source_sha256": "8d2bc4338e53473f79fb51eb005b0283c3ffd8cc224c3839ee0e5114c3f96fb5"
+        },
+        {
+          "repository": "TileOPs-Metax",
+          "revision": "86be53a7",
+          "relative_path": "src/tileops/manifest/spec/quantization.yaml",
+          "source_sha256": "58273a968e22619e1686adb4d275468e12380aecb5e4315aa042a90777901618"
+        },
+        {
+          "repository": "TileOPs-Metax",
+          "revision": "86be53a7",
+          "relative_path": "src/tileops/manifest/spec/moe.yaml",
+          "source_sha256": "2353d1498d2ac5894d885952831bd3e5d378949dbb9ae6e5e37fcadef8b3c675"
+        },
+        {
+          "repository": "metax_agent4kernel_all",
+          "revision": "local-snapshot",
+          "relative_path": "metax_atomic_skills/skills/mccl-single-node-performance-check/references/execution-contract.md",
+          "source_sha256": "a0da7de5301de5513f57a60142623d89df6b1283a0e610ff355dfb6079487903"
+        },
+        {
+          "repository": "mcFlashMLA",
+          "revision": "82c9f1bb",
+          "relative_path": "benchmark/bench_flash_mla.py",
+          "source_sha256": "c62979bade4fdfcdd704cff16341a0f740d245a1971d523f8ac1c84522ad199d"
+        }
+      ],
+      "gaps": [
+        "launch floor is a measured p1 GPU-time floor, not pure launch latency",
+        "compute peaks are derived from documented MMA geometry, not a measured dense-GEMM ceiling; predicted compute is N/A until calibrated",
+        "no MetaXLink/RoCE link bandwidth in available evidence; collective prediction is N/A",
+        "DeepEP has no MACA source; unmodeled"
+      ],
+      "xcore_arch": {
+        "value": "xcore1000",
+        "basis": "declared_flashmla_kernel_variant",
+        "provenance": [
+          {
+            "repository": "mcFlashMLA",
+            "revision": "82c9f1bb",
+            "relative_path": "benchmark/bench_flash_mla.py",
+            "source_sha256": "c62979bade4fdfcdd704cff16341a0f740d245a1971d523f8ac1c84522ad199d"
+          }
+        ]
+      }
+    },
+    "C550": {
+      "sku": "C550",
+      "display_name": "MetaX C550",
+      "aliases": [
+        "C550",
+        "MXC550-PL",
+        "MetaX C550-PL"
+      ],
+      "arch_family": "MACA",
+      "calibration_status": "calibrated",
+      "geometry": {
+        "hbm_gb": 64,
+        "ap_count": null,
+        "l2_mb": null,
+        "smem_kb": null,
+        "warp_size": null,
+        "ranks_per_node": 8,
+        "dies_per_package": 1,
+        "geometry_gap": "hbm_gb and ranks_per_node are from the remote C550 fixture environment; ap_count/L2/SMEM are not available for this SKU"
+      },
+      "hbm": {
+        "theoretical_bw_gbps": null,
+        "measured_bw_gbps": 299.5192671102139,
+        "measured_bw_label": "measured_effective_envelope",
+        "quality_bw_ceiling_gbps": null,
+        "theoretical_scope": "no theoretical C550 HBM bandwidth is bundled; the measured value is the GEMM envelope from the fixture rows"
+      },
+      "compute": {
+        "peaks_tflops": {},
+        "calibrated_peaks_tflops": {
+          "bf16": {
+            "value": 253.7605762603203,
+            "basis": "measured_floor_p90_2MNK_over_gpu_time",
+            "method": "percentile_2MNK_over_measured_gpu_time",
+            "group": "gemm",
+            "n": 3,
+            "min_m": 128,
+            "provenance": [
+              {
+                "repository": "remote-c550-fixture",
+                "revision": "2026-12-04",
+                "relative_path": "c550_gemm_shapes.csv",
+                "source_sha256": "42d61784059814613905cbcd0ee8db451047f7c076af0532afd7c3b948ffb96d"
+              }
+            ],
+            "note": "measured sustained dense compute floor for this dtype from the SKU's declared dense compute-floor GEMM rows; not a datasheet peak"
+          }
+        },
+        "calibrated_peak_group": "gemm",
+        "gap": "no theoretical C550 compute peak is bundled; the calibrated peak is the measured sustained dense-GEMM floor from the fixture rows"
+      },
+      "runtime": {
+        "launch_us": {
+          "value": 20.366079988,
+          "method": "p1_of_measured_gpu_time",
+          "n": 3,
+          "source": {
+            "repository": "remote-c550-fixture",
+            "revision": "2026-12-04",
+            "relative_path": "c550_gemm_shapes.csv",
+            "source_sha256": "42d61784059814613905cbcd0ee8db451047f7c076af0532afd7c3b948ffb96d"
+          }
+        }
+      },
+      "capabilities": {
+        "attention": {
+          "fa2": true,
+          "fa3": false,
+          "fp8_kv_cache": false,
+          "flashmla_variants": []
+        },
+        "moe": {
+          "weight_formats": [
+            "bf16"
+          ]
+        },
+        "communication": {
+          "mccl": true,
+          "deepep": false
+        }
+      },
+      "communication": {
+        "mccl_busbw_threshold_gbps": null,
+        "alpha_us": null,
+        "reference_mccl_thresholds": {
+          "four_card_gbps": 180.0,
+          "other_card_gbps": 65.0,
+          "label": "external-example, not measured; use only as a non-binding onboarding reference"
+        }
+      },
+      "calibration": {
+        "measured_ops": {
+          "repository": "remote-c550-fixture",
+          "revision": "2026-12-04",
+          "relative_path": "c550_gemm_shapes.csv",
+          "source_root": "tests/fixtures/remote_c550",
+          "path": "c550_gemm_shapes.csv",
+          "source_sha256": "42d61784059814613905cbcd0ee8db451047f7c076af0532afd7c3b948ffb96d"
+        },
+        "fit": {
+          "schema": "metax-sim.calibration-fit/1",
+          "sku": "C550",
+          "status": "ok",
+          "source": {
+            "repository": "remote-c550-fixture",
+            "revision": "2026-12-04",
+            "relative_path": "c550_gemm_shapes.csv",
+            "source_sha256": "42d61784059814613905cbcd0ee8db451047f7c076af0532afd7c3b948ffb96d"
+          },
+          "source_rows": 4,
+          "partition_counts": {
+            "shared": 0,
+            "train": 3,
+            "heldout": 1
+          },
+          "quality": {
+            "min_gpu_time_s": 2e-05,
+            "bw_ceiling_gbps": null,
+            "rows_above_ceiling_rejected": 0,
+            "usable_rows": 3,
+            "heldout_usable_rows": 1
+          },
+          "hbm": {
+            "measured_bw_gbps": 299.5192671102139,
+            "theoretical_bw_gbps": null,
+            "calibration": null,
+            "method": "max_over_declared_stream_groups_of_p95_measured_global_mem_bw",
+            "envelope_groups": [
+              "gemm"
+            ],
+            "label": "measured_effective_envelope",
+            "ceiling_gbps": null,
+            "rows_above_ceiling_rejected": 0,
+            "source": {
+              "repository": "remote-c550-fixture",
+              "revision": "2026-12-04",
+              "relative_path": "c550_gemm_shapes.csv",
+              "source_sha256": "42d61784059814613905cbcd0ee8db451047f7c076af0532afd7c3b948ffb96d"
+            }
+          },
+          "launch": {
+            "floor_us": 20.366079988,
+            "method": "p1_of_measured_gpu_time",
+            "n": 3,
+            "source": {
+              "repository": "remote-c550-fixture",
+              "revision": "2026-12-04",
+              "relative_path": "c550_gemm_shapes.csv",
+              "source_sha256": "42d61784059814613905cbcd0ee8db451047f7c076af0532afd7c3b948ffb96d"
+            }
+          },
+          "groups": {
+            "gemm": {
+              "n": 3,
+              "p95_gbps": 299.5192671102139,
+              "max_gbps": 309.13207550066903,
+              "achieved_bw_gbps": 299.5192671102139,
+              "efficiency": 1.0,
+              "percentile": 95.0,
+              "source": {
+                "repository": "remote-c550-fixture",
+                "revision": "2026-12-04",
+                "relative_path": "c550_gemm_shapes.csv",
+                "source_sha256": "42d61784059814613905cbcd0ee8db451047f7c076af0532afd7c3b948ffb96d"
+              },
+              "partition": "train",
+              "family": "gemm"
+            },
+            "gemm_quant": {
+              "n": 3,
+              "p95_gbps": 299.5192671102139,
+              "max_gbps": 309.13207550066903,
+              "achieved_bw_gbps": 299.5192671102139,
+              "efficiency": 1.0,
+              "percentile": 95.0,
+              "source": {
+                "repository": "remote-c550-fixture",
+                "revision": "2026-12-04",
+                "relative_path": "c550_gemm_shapes.csv",
+                "source_sha256": "42d61784059814613905cbcd0ee8db451047f7c076af0532afd7c3b948ffb96d"
+              },
+              "partition": "train",
+              "family": "gemm"
+            }
+          },
+          "compute": {
+            "status": "measured_floor",
+            "measured_floor_tflops": 253.7605762603203,
+            "max_tflops": 290.8214498851488,
+            "n": 3,
+            "min_m": 128,
+            "percentile": 90.0,
+            "group": "gemm",
+            "by_dtype": {
+              "bf16": {
+                "measured_floor_tflops": 253.7605762603203,
+                "max_tflops": 290.8214498851488,
+                "n": 3
+              }
+            },
+            "shape_formats": [
+              "M=<int> N=<int> K=<int>",
+              "(M N K)",
+              "[M, N, K]",
+              "(MxNxK)"
+            ],
+            "method": "percentile_2MNK_over_measured_gpu_time",
+            "note": "a measured sustained dense-GEMM floor over declared compute-floor rows with M >= min_m; promoted as a calibrated dense peak only when compute.calibrated_peak_group selects this group",
+            "source": {
+              "repository": "remote-c550-fixture",
+              "revision": "2026-12-04",
+              "relative_path": "c550_gemm_shapes.csv",
+              "source_sha256": "42d61784059814613905cbcd0ee8db451047f7c076af0532afd7c3b948ffb96d"
+            }
+          },
+          "holdout": {
+            "status": "scored",
+            "tolerance_relative": 0.5,
+            "min_samples": 2,
+            "verdict_groups": [
+              "gemm"
+            ],
+            "verdict": "unknown",
+            "groups": {
+              "gemm": {
+                "status": "insufficient_rows",
+                "n_train": 3,
+                "n_heldout": 1,
+                "min_samples": 2
+              },
+              "gemm_quant": {
+                "status": "insufficient_rows",
+                "n_train": 3,
+                "n_heldout": 1,
+                "min_samples": 2
+              }
+            }
+          }
+        }
+      },
+      "provenance": [
+        {
+          "repository": "remote-c550-fixture",
+          "revision": "2026-12-04",
+          "relative_path": "tests/fixtures/remote_c550/c550_gemm_shapes.csv",
+          "source_sha256": "42d61784059814613905cbcd0ee8db451047f7c076af0532afd7c3b948ffb96d"
+        }
+      ],
+      "gaps": [
+        "Only bf16 dense GEMM rows are available; attention/MoE/norm/collective calibration is absent.",
+        "No theoretical HBM bandwidth or compute peak is bundled for C550; the roofline comparison uses the measured_floor leg.",
+        "The held-out partition has one row, below the bundled policy minimum of 8, so the holdout verdict is unknown."
+      ],
+      "calibration_policy": {
+        "path_contract": {
+          "measured_ops.path": "relative to measured_ops.source_root"
+        },
+        "holdout": {
+          "ratio": 0.25,
+          "seed": 11,
+          "identity_fields": [
+            "op_name",
+            "dtype",
+            "shape"
+          ]
+        },
+        "quality": {
+          "min_gpu_time_s": 2e-05
+        },
+        "fit": {
+          "bandwidth_percentile": 95,
+          "launch_percentile": 1,
+          "efficiency_cap": 1.0,
+          "holdout_tolerance_relative": 0.5,
+          "holdout_min_samples": 2,
+          "holdout_verdict_groups": [
+            "gemm"
+          ],
+          "envelope_groups": [
+            "gemm"
+          ],
+          "compute_floor_min_m": 128,
+          "compute_floor_percentile": 90,
+          "compute_floor_group": "gemm",
+          "compute_floor_ops": null,
+          "dense_compute_groups": [
+            "gemm"
+          ]
+        }
+      }
+    },
+    "C588": {
+      "sku": "C588",
+      "display_name": "MetaX C588",
+      "aliases": [
+        "C588",
+        "MXC588"
+      ],
+      "arch_family": "MACA",
+      "calibration_status": "not_calibrated",
+      "calibration_gap": "no C588 measured operator statistics are bundled; add a measured_ops source with provenance and run `sim calibrate --sku C588`",
+      "geometry": {
+        "hbm_gb": null,
+        "ap_count": null,
+        "l2_mb": null,
+        "smem_kb": null,
+        "warp_size": null,
+        "dies_per_package": 2,
+        "geometry_gap": "C588 is a dual-die SKU per the calibration-defaults reference; no per-SKU HBM/AP/L2/SMEM evidence is bundled"
+      },
+      "hbm": {
+        "theoretical_bw_gbps": null,
+        "measured_bw_gbps": null,
+        "theoretical_scope": "no C588 theoretical or measured HBM bandwidth is bundled; C600 datasheet values are not substituted"
+      },
+      "compute": {
+        "peaks_tflops": {},
+        "calibrated_peaks_tflops": {},
+        "gap": "no C588 compute peak is bundled; no other SKU's peak is substituted"
+      },
+      "runtime": {
+        "launch_us": null
+      },
+      "capabilities": {},
+      "communication": {
+        "mccl_busbw_threshold_gbps": null,
+        "alpha_us": null,
+        "reference_mccl_thresholds": {
+          "four_card_gbps": 180.0,
+          "other_card_gbps": 330.0,
+          "label": "external-example, not measured; use only as a non-binding onboarding reference"
+        }
+      },
+      "calibration": {
+        "measured_ops": null,
+        "fit": {}
+      },
+      "provenance": [
+        {
+          "repository": "MetaX-MACA/mcoplib",
+          "revision": "39511c53f37e309128284b5fd0097cbe3ee721de",
+          "relative_path": "CLAUDE.md",
+          "source_sha256": "339a6f6aa7aa236f435a0cc9ce69c4fd7808b1fcea8e14c5e9b8f64fb701f3a8"
+        }
+      ],
+      "gaps": [
+        "No C588 measured operator statistics, HBM bandwidth, compute peak, or launch floor are bundled.",
+        "Discovery can resolve the SKU and report not_calibrated; materialization and prediction stay N/A until a measured profile is added."
+      ]
+    },
+    "C600U": {
+      "sku": "C600U",
+      "display_name": "MetaX C600-U",
+      "aliases": [
+        "C600U",
+        "C600-U",
+        "MXC600U",
+        "MetaX C600-U",
+        "Metax C600-U"
+      ],
+      "arch_family": "MACA",
+      "calibration_status": "calibrated",
+      "geometry": {
+        "hbm_gb": null,
+        "ap_count": 28,
+        "l2_mb": 2,
+        "smem_kb": 128,
+        "warp_size": 64,
+        "ranks_per_node": 8,
+        "dies_per_package": 1
+      },
+      "hbm": {
+        "theoretical_bw_gbps": null,
+        "measured_bw_gbps": 1355.6860679311944,
+        "datasheet_dual_die_tbps": [
+          3.4,
+          4.0
+        ],
+        "single_die_wall_gbps": [
+          1300,
+          1400
+        ],
+        "theoretical_scope": "single-die theoretical not published; datasheet 3.4-4.0 TB/s is dual-die",
+        "datasheet_source": {
+          "repository": "mcoplib",
+          "revision": "39511c53",
+          "relative_path": "Skills/optimized-cuda-kernels/references/c600-optimization-guide.md",
+          "source_sha256": "6c24a5ec106cb270d22170f8b6f54b40817256cdbe0724230db7709db685fff9"
+        },
+        "quality_bw_ceiling_gbps": 1400.0,
+        "measured_bw_label": "capped_effective_envelope"
+      },
+      "compute": {
+        "peaks_tflops": {
+          "fp16": {
+            "value": 54.4768,
+            "basis": "derived_theoretical",
+            "evidence_strength": "derived",
+            "derivation": {
+              "mma": "16x16x16",
+              "flops_per_mma": 8192,
+              "cycles_per_mma": 32,
+              "ap_count": 28,
+              "peu_per_ap": 4,
+              "clock_mhz": 1900
+            },
+            "provenance": [
+              {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "Skills/optimized-cuda-kernels/references/c600-optimization-guide.md",
+                "source_sha256": "6c24a5ec106cb270d22170f8b6f54b40817256cdbe0724230db7709db685fff9"
+              }
+            ]
+          },
+          "bf16": {
+            "value": 54.4768,
+            "basis": "derived_theoretical",
+            "evidence_strength": "derived",
+            "derivation": {
+              "mma": "16x16x16",
+              "flops_per_mma": 8192,
+              "cycles_per_mma": 32,
+              "ap_count": 28,
+              "peu_per_ap": 4,
+              "clock_mhz": 1900
+            },
+            "provenance": [
+              {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "Skills/optimized-cuda-kernels/references/c600-optimization-guide.md",
+                "source_sha256": "6c24a5ec106cb270d22170f8b6f54b40817256cdbe0724230db7709db685fff9"
+              }
+            ]
+          },
+          "tf32": {
+            "value": 27.2384,
+            "basis": "derived_theoretical",
+            "evidence_strength": "derived",
+            "derivation": {
+              "mma": "16x16x8",
+              "flops_per_mma": 4096,
+              "cycles_per_mma": 32,
+              "ap_count": 28,
+              "peu_per_ap": 4,
+              "clock_mhz": 1900
+            },
+            "provenance": [
+              {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "Skills/optimized-cuda-kernels/references/c600-optimization-guide.md",
+                "source_sha256": "6c24a5ec106cb270d22170f8b6f54b40817256cdbe0724230db7709db685fff9"
+              }
+            ]
+          },
+          "fp8": {
+            "value": 108.9536,
+            "basis": "derived_theoretical",
+            "evidence_strength": "derived",
+            "derivation": {
+              "mma": "16x16x32",
+              "flops_per_mma": 16384,
+              "cycles_per_mma": 32,
+              "ap_count": 28,
+              "peu_per_ap": 4,
+              "clock_mhz": 1900
+            },
+            "provenance": [
+              {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "Skills/optimized-cuda-kernels/references/c600-optimization-guide.md",
+                "source_sha256": "6c24a5ec106cb270d22170f8b6f54b40817256cdbe0724230db7709db685fff9"
+              }
+            ]
+          },
+          "int8": {
+            "value": 108.9536,
+            "basis": "derived_theoretical",
+            "evidence_strength": "derived",
+            "derivation": {
+              "mma": "16x16x32",
+              "flops_per_mma": 16384,
+              "cycles_per_mma": 32,
+              "ap_count": 28,
+              "peu_per_ap": 4,
+              "clock_mhz": 1900
+            },
+            "provenance": [
+              {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "Skills/optimized-cuda-kernels/references/c600-optimization-guide.md",
+                "source_sha256": "6c24a5ec106cb270d22170f8b6f54b40817256cdbe0724230db7709db685fff9"
+              }
+            ]
+          }
+        },
+        "calibrated_peaks_tflops": {},
+        "gap": "no measured dense-precision GEMM/attention throughput calibration yet"
+      },
+      "runtime": {
+        "launch_us": {
+          "value": 5.143039878457788,
+          "method": "p1_of_measured_gpu_time",
+          "n": 1396,
+          "source": {
+            "repository": "mcoplib",
+            "revision": "39511c53",
+            "relative_path": "benchmark/statistics/mcoplib_ops_performance_C600u.csv",
+            "source_sha256": "2bd54423dd225de3476d0d583e2c899fe36bba0e96b27160369f9a1540ba849e"
+          }
+        }
+      },
+      "capabilities": {
+        "attention": {
+          "fa2": true,
+          "fa3": false,
+          "fp8_kv_cache": false,
+          "flashmla_variants": []
+        },
+        "moe": {
+          "weight_formats": [
+            "bf16",
+            "fp16",
+            "fp8",
+            "w8a8",
+            "w4a16",
+            "w4a8"
+          ]
+        },
+        "communication": {
+          "mccl": true,
+          "deepep": false
+        }
+      },
+      "communication": {
+        "mccl_busbw_threshold_gbps": null,
+        "alpha_us": null,
+        "measured_busbw_gbps": null,
+        "link_bw_gbps": null,
+        "provenance": [],
+        "intra_node_bw_gbps": null,
+        "inter_node_bw_gbps": null
+      },
+      "calibration": {
+        "measured_ops": {
+          "repository": "mcoplib",
+          "revision": "39511c53",
+          "relative_path": "benchmark/statistics/mcoplib_ops_performance_C600u.csv",
+          "source_sha256": "2bd54423dd225de3476d0d583e2c899fe36bba0e96b27160369f9a1540ba849e",
+          "source_root": "bundled:mcoplib",
+          "path": "benchmark/statistics/mcoplib_ops_performance_C600u.csv"
+        },
+        "fit": {
+          "schema": "metax-sim.calibration-fit/1",
+          "sku": "C600U",
+          "status": "ok",
+          "source": {
+            "repository": "mcoplib",
+            "revision": "39511c53",
+            "relative_path": "benchmark/statistics/mcoplib_ops_performance_C600u.csv",
+            "source_sha256": "2bd54423dd225de3476d0d583e2c899fe36bba0e96b27160369f9a1540ba849e"
+          },
+          "source_rows": 1889,
+          "partition_counts": {
+            "shared": 0,
+            "train": 1396,
+            "heldout": 493
+          },
+          "quality": {
+            "min_gpu_time_s": 2e-05,
+            "bw_ceiling_gbps": 1400.0,
+            "rows_above_ceiling_rejected": 32,
+            "usable_rows": 981,
+            "heldout_usable_rows": 319
+          },
+          "hbm": {
+            "measured_bw_gbps": 1355.6860679311944,
+            "theoretical_bw_gbps": null,
+            "calibration": null,
+            "method": "max_over_declared_stream_groups_of_p95_measured_global_mem_bw",
+            "envelope_groups": [
+              "norm",
+              "rope",
+              "elementwise",
+              "moe_combine"
+            ],
+            "label": "capped_effective_envelope",
+            "ceiling_gbps": 1400.0,
+            "rows_above_ceiling_rejected": 32,
+            "source": {
+              "repository": "mcoplib",
+              "revision": "39511c53",
+              "relative_path": "benchmark/statistics/mcoplib_ops_performance_C600u.csv",
+              "source_sha256": "2bd54423dd225de3476d0d583e2c899fe36bba0e96b27160369f9a1540ba849e"
+            }
+          },
+          "launch": {
+            "floor_us": 5.143039878457788,
+            "method": "p1_of_measured_gpu_time",
+            "n": 1396,
+            "source": {
+              "repository": "mcoplib",
+              "revision": "39511c53",
+              "relative_path": "benchmark/statistics/mcoplib_ops_performance_C600u.csv",
+              "source_sha256": "2bd54423dd225de3476d0d583e2c899fe36bba0e96b27160369f9a1540ba849e"
+            }
+          },
+          "groups": {
+            "norm": {
+              "n": 17,
+              "p95_gbps": 1214.9654393720607,
+              "max_gbps": 1267.5289519897935,
+              "achieved_bw_gbps": 1214.9654393720607,
+              "efficiency": 0.8961996940974128,
+              "percentile": 95.0,
+              "source": {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "benchmark/statistics/mcoplib_ops_performance_C600u.csv",
+                "source_sha256": "2bd54423dd225de3476d0d583e2c899fe36bba0e96b27160369f9a1540ba849e"
+              },
+              "partition": "train",
+              "family": "norm_rope_quant"
+            },
+            "rope": {
+              "n": 29,
+              "p95_gbps": 1291.887187512733,
+              "max_gbps": 1369.7097506635462,
+              "achieved_bw_gbps": 1291.887187512733,
+              "efficiency": 0.9529397830901811,
+              "percentile": 95.0,
+              "source": {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "benchmark/statistics/mcoplib_ops_performance_C600u.csv",
+                "source_sha256": "2bd54423dd225de3476d0d583e2c899fe36bba0e96b27160369f9a1540ba849e"
+              },
+              "partition": "train",
+              "family": "norm_rope_quant"
+            },
+            "quant": {
+              "n": 36,
+              "p95_gbps": 655.0171725154,
+              "max_gbps": 680.0238842015453,
+              "achieved_bw_gbps": 655.0171725154,
+              "efficiency": 0.4831628708222768,
+              "percentile": 95.0,
+              "source": {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "benchmark/statistics/mcoplib_ops_performance_C600u.csv",
+                "source_sha256": "2bd54423dd225de3476d0d583e2c899fe36bba0e96b27160369f9a1540ba849e"
+              },
+              "partition": "train",
+              "family": "norm_rope_quant"
+            },
+            "elementwise": {
+              "n": 57,
+              "p95_gbps": 1246.7095487192992,
+              "max_gbps": 1397.0550879244852,
+              "achieved_bw_gbps": 1246.7095487192992,
+              "efficiency": 0.9196152252429681,
+              "percentile": 95.0,
+              "source": {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "benchmark/statistics/mcoplib_ops_performance_C600u.csv",
+                "source_sha256": "2bd54423dd225de3476d0d583e2c899fe36bba0e96b27160369f9a1540ba849e"
+              },
+              "partition": "train",
+              "family": "norm_rope_quant"
+            },
+            "moe_combine": {
+              "n": 23,
+              "p95_gbps": 1355.6860679311944,
+              "max_gbps": 1372.769162337229,
+              "achieved_bw_gbps": 1355.6860679311944,
+              "efficiency": 1.0,
+              "percentile": 95.0,
+              "source": {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "benchmark/statistics/mcoplib_ops_performance_C600u.csv",
+                "source_sha256": "2bd54423dd225de3476d0d583e2c899fe36bba0e96b27160369f9a1540ba849e"
+              },
+              "partition": "train",
+              "family": "moe"
+            },
+            "moe_routing": {
+              "n": 67,
+              "p95_gbps": 14.429737317504062,
+              "max_gbps": 17.586099831557178,
+              "achieved_bw_gbps": 14.429737317504062,
+              "efficiency": 0.010643863397906085,
+              "percentile": 95.0,
+              "source": {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "benchmark/statistics/mcoplib_ops_performance_C600u.csv",
+                "source_sha256": "2bd54423dd225de3476d0d583e2c899fe36bba0e96b27160369f9a1540ba849e"
+              },
+              "partition": "train",
+              "family": "moe"
+            },
+            "gemm_quant": {
+              "n": 28,
+              "p95_gbps": 301.32575991213395,
+              "max_gbps": 315.3572425293712,
+              "achieved_bw_gbps": 301.32575991213395,
+              "efficiency": 0.22226809512910572,
+              "percentile": 95.0,
+              "source": {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "benchmark/statistics/mcoplib_ops_performance_C600u.csv",
+                "source_sha256": "2bd54423dd225de3476d0d583e2c899fe36bba0e96b27160369f9a1540ba849e"
+              },
+              "partition": "train",
+              "family": "gemm"
+            },
+            "attention_paged": {
+              "n": 33,
+              "p95_gbps": 1281.8847567983598,
+              "max_gbps": 1305.3293183774656,
+              "achieved_bw_gbps": 1281.8847567983598,
+              "efficiency": 0.9455616511236581,
+              "percentile": 95.0,
+              "source": {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "benchmark/statistics/mcoplib_ops_performance_C600u.csv",
+                "source_sha256": "2bd54423dd225de3476d0d583e2c899fe36bba0e96b27160369f9a1540ba849e"
+              },
+              "partition": "train",
+              "family": "attention"
+            }
+          },
+          "compute": {
+            "status": "measured_floor",
+            "measured_floor_tflops": 77.62766000563273,
+            "max_tflops": 77.9161227968527,
+            "n": 7,
+            "min_m": 128,
+            "percentile": 90.0,
+            "group": "gemm_quant",
+            "by_dtype": {
+              "fp16": {
+                "measured_floor_tflops": 77.62766000563273,
+                "max_tflops": 77.9161227968527,
+                "n": 7
+              }
+            },
+            "shape_formats": [
+              "M=<int> N=<int> K=<int>",
+              "(M N K)",
+              "[M, N, K]",
+              "(MxNxK)"
+            ],
+            "method": "percentile_2MNK_over_measured_gpu_time",
+            "note": "a measured sustained lower bound over declared compute-floor GEMM rows with M >= min_m; not a dense-precision peak and not used as one",
+            "source": {
+              "repository": "mcoplib",
+              "revision": "39511c53",
+              "relative_path": "benchmark/statistics/mcoplib_ops_performance_C600u.csv",
+              "source_sha256": "2bd54423dd225de3476d0d583e2c899fe36bba0e96b27160369f9a1540ba849e"
+            }
+          },
+          "holdout": {
+            "status": "scored",
+            "tolerance_relative": 0.5,
+            "min_samples": 8,
+            "verdict_groups": [
+              "norm",
+              "rope",
+              "elementwise",
+              "moe_combine"
+            ],
+            "verdict": "within_tolerance",
+            "groups": {
+              "norm": {
+                "status": "insufficient_rows",
+                "n_train": 17,
+                "n_heldout": 2,
+                "min_samples": 8
+              },
+              "rope": {
+                "status": "insufficient_rows",
+                "n_train": 29,
+                "n_heldout": 4,
+                "min_samples": 8
+              },
+              "quant": {
+                "status": "scored",
+                "train_p95_gbps": 655.0171725154,
+                "heldout_p95_gbps": 689.9038440713668,
+                "relative_delta": 0.0532606976119341,
+                "n_train": 36,
+                "n_heldout": 16
+              },
+              "elementwise": {
+                "status": "scored",
+                "train_p95_gbps": 1246.7095487192992,
+                "heldout_p95_gbps": 925.0427170196028,
+                "relative_delta": 0.2580126477976633,
+                "n_train": 57,
+                "n_heldout": 17
+              },
+              "moe_combine": {
+                "status": "insufficient_rows",
+                "n_train": 23,
+                "n_heldout": 4,
+                "min_samples": 8
+              },
+              "moe_routing": {
+                "status": "scored",
+                "train_p95_gbps": 14.429737317504062,
+                "heldout_p95_gbps": 17.49223155024215,
+                "relative_delta": 0.21223492606640285,
+                "n_train": 67,
+                "n_heldout": 29
+              },
+              "gemm_quant": {
+                "status": "scored",
+                "train_p95_gbps": 301.32575991213395,
+                "heldout_p95_gbps": 300.71766461640925,
+                "relative_delta": 0.0020180660820437353,
+                "n_train": 28,
+                "n_heldout": 9
+              },
+              "attention_paged": {
+                "status": "scored",
+                "train_p95_gbps": 1281.8847567983598,
+                "heldout_p95_gbps": 1295.5517233510525,
+                "relative_delta": 0.010661618745531613,
+                "n_train": 33,
+                "n_heldout": 16
+              }
+            }
+          }
+        },
+        "quality_bw_ceiling_gbps": 1400.0
+      },
+      "provenance": [
+        {
+          "repository": "mcoplib",
+          "revision": "39511c53",
+          "relative_path": "Skills/optimized-cuda-kernels/references/c600-optimization-guide.md",
+          "source_sha256": "6c24a5ec106cb270d22170f8b6f54b40817256cdbe0724230db7709db685fff9"
+        },
+        {
+          "repository": "mcoplib",
+          "revision": "39511c53",
+          "relative_path": "mcoplib/tilelang_mhc_post.py",
+          "source_sha256": "4b3d2c7b1b79306cb1a6b30059fba4f3bbf7af3eddb0148a2a02f1951f89c3c1"
+        },
+        {
+          "repository": "mcoplib",
+          "revision": "39511c53",
+          "relative_path": "benchmark/statistics/mcoplib_ops_performance_C600u.csv",
+          "source_sha256": "2bd54423dd225de3476d0d583e2c899fe36bba0e96b27160369f9a1540ba849e",
+          "source_root": "bundled:mcoplib",
+          "path": "benchmark/statistics/mcoplib_ops_performance_C600u.csv"
+        },
+        {
+          "repository": "vLLM-metax",
+          "revision": "2b99eff7",
+          "relative_path": "docs/release/0.29.0/en.md",
+          "source_sha256": "05422b440a3e2e8a2d80cd38c4fbd080b9f3c4d96cf5872b9615ef4bfa267e94"
+        },
+        {
+          "repository": "TileOPs-Metax",
+          "revision": "86be53a7",
+          "relative_path": "src/tileops/manifest/spec/gemm.yaml",
+          "source_sha256": "da7edca798bcf533ae2d39575147ab6e43d4d55125bc5e2e7580a9ee56685234"
+        },
+        {
+          "repository": "TileOPs-Metax",
+          "revision": "86be53a7",
+          "relative_path": "src/tileops/manifest/spec/attention.yaml",
+          "source_sha256": "b025e92dc9ebd7ac874f97ede69d7ff2a59668fcc07ebd70cdf1c4cd1fb85e07"
+        },
+        {
+          "repository": "TileOPs-Metax",
+          "revision": "86be53a7",
+          "relative_path": "src/tileops/manifest/spec/moe.yaml",
+          "source_sha256": "2353d1498d2ac5894d885952831bd3e5d378949dbb9ae6e5e37fcadef8b3c675"
+        }
+      ],
+      "gaps": [
+        "HBM capacity (hbm_gb) is not present in available evidence; materialization is N/A until mx-smi/live calibration supplies it",
+        "single-die HBM effective envelope is measured from per-op statistics and may exceed the guide's elementwise wall; the guide range is kept",
+        "FlashMLA xcore variant mapping is not evidenced for this SKU",
+        "no MCCL busbw threshold for this SKU; collective prediction is N/A",
+        "compute peaks are derived geometry; predicted compute is N/A"
+      ]
+    },
+    "C600UL": {
+      "sku": "C600UL",
+      "display_name": "MetaX C600-UL",
+      "aliases": [
+        "C600UL",
+        "C600-UL",
+        "MXC600UL",
+        "MetaX C600-UL",
+        "Metax C600-UL"
+      ],
+      "arch_family": "MACA",
+      "calibration_status": "calibrated",
+      "geometry": {
+        "hbm_gb": null,
+        "ap_count": 32,
+        "l2_mb": 2,
+        "smem_kb": 128,
+        "warp_size": 64,
+        "ranks_per_node": 8,
+        "dies_per_package": 2
+      },
+      "hbm": {
+        "theoretical_bw_gbps": null,
+        "measured_bw_gbps": 1584.8622792318467,
+        "datasheet_dual_die_tbps": [
+          3.4,
+          4.0
+        ],
+        "single_die_wall_gbps": [
+          1300,
+          1400
+        ],
+        "theoretical_scope": "single-die theoretical not published; datasheet 3.4-4.0 TB/s is dual-die",
+        "datasheet_source": {
+          "repository": "mcoplib",
+          "revision": "39511c53",
+          "relative_path": "Skills/optimized-cuda-kernels/references/c600-optimization-guide.md",
+          "source_sha256": "6c24a5ec106cb270d22170f8b6f54b40817256cdbe0724230db7709db685fff9"
+        },
+        "quality_bw_ceiling_gbps": 4000.0,
+        "measured_bw_label": "measured_package_effective_envelope",
+        "envelope_scope": "dual_die_package",
+        "single_die_wall_scope": "C600-U single-die elementwise wall; not a ceiling for the C600UL dual-die package envelope"
+      },
+      "compute": {
+        "peaks_tflops": {
+          "fp16": {
+            "value": 62.2592,
+            "basis": "derived_theoretical",
+            "evidence_strength": "derived",
+            "derivation": {
+              "mma": "16x16x16",
+              "flops_per_mma": 8192,
+              "cycles_per_mma": 32,
+              "ap_count": 32,
+              "peu_per_ap": 4,
+              "clock_mhz": 1900
+            },
+            "provenance": [
+              {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "Skills/optimized-cuda-kernels/references/c600-optimization-guide.md",
+                "source_sha256": "6c24a5ec106cb270d22170f8b6f54b40817256cdbe0724230db7709db685fff9"
+              },
+              {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "mcoplib/tilelang_mhc_post.py",
+                "source_sha256": "4b3d2c7b1b79306cb1a6b30059fba4f3bbf7af3eddb0148a2a02f1951f89c3c1"
+              }
+            ]
+          },
+          "bf16": {
+            "value": 62.2592,
+            "basis": "derived_theoretical",
+            "evidence_strength": "derived",
+            "derivation": {
+              "mma": "16x16x16",
+              "flops_per_mma": 8192,
+              "cycles_per_mma": 32,
+              "ap_count": 32,
+              "peu_per_ap": 4,
+              "clock_mhz": 1900
+            },
+            "provenance": [
+              {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "Skills/optimized-cuda-kernels/references/c600-optimization-guide.md",
+                "source_sha256": "6c24a5ec106cb270d22170f8b6f54b40817256cdbe0724230db7709db685fff9"
+              },
+              {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "mcoplib/tilelang_mhc_post.py",
+                "source_sha256": "4b3d2c7b1b79306cb1a6b30059fba4f3bbf7af3eddb0148a2a02f1951f89c3c1"
+              }
+            ]
+          },
+          "tf32": {
+            "value": 31.1296,
+            "basis": "derived_theoretical",
+            "evidence_strength": "derived",
+            "derivation": {
+              "mma": "16x16x8",
+              "flops_per_mma": 4096,
+              "cycles_per_mma": 32,
+              "ap_count": 32,
+              "peu_per_ap": 4,
+              "clock_mhz": 1900
+            },
+            "provenance": [
+              {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "Skills/optimized-cuda-kernels/references/c600-optimization-guide.md",
+                "source_sha256": "6c24a5ec106cb270d22170f8b6f54b40817256cdbe0724230db7709db685fff9"
+              },
+              {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "mcoplib/tilelang_mhc_post.py",
+                "source_sha256": "4b3d2c7b1b79306cb1a6b30059fba4f3bbf7af3eddb0148a2a02f1951f89c3c1"
+              }
+            ]
+          },
+          "fp8": {
+            "value": 124.5184,
+            "basis": "derived_theoretical",
+            "evidence_strength": "derived",
+            "derivation": {
+              "mma": "16x16x32",
+              "flops_per_mma": 16384,
+              "cycles_per_mma": 32,
+              "ap_count": 32,
+              "peu_per_ap": 4,
+              "clock_mhz": 1900
+            },
+            "provenance": [
+              {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "Skills/optimized-cuda-kernels/references/c600-optimization-guide.md",
+                "source_sha256": "6c24a5ec106cb270d22170f8b6f54b40817256cdbe0724230db7709db685fff9"
+              },
+              {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "mcoplib/tilelang_mhc_post.py",
+                "source_sha256": "4b3d2c7b1b79306cb1a6b30059fba4f3bbf7af3eddb0148a2a02f1951f89c3c1"
+              }
+            ]
+          },
+          "int8": {
+            "value": 124.5184,
+            "basis": "derived_theoretical",
+            "evidence_strength": "derived",
+            "derivation": {
+              "mma": "16x16x32",
+              "flops_per_mma": 16384,
+              "cycles_per_mma": 32,
+              "ap_count": 32,
+              "peu_per_ap": 4,
+              "clock_mhz": 1900
+            },
+            "provenance": [
+              {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "Skills/optimized-cuda-kernels/references/c600-optimization-guide.md",
+                "source_sha256": "6c24a5ec106cb270d22170f8b6f54b40817256cdbe0724230db7709db685fff9"
+              },
+              {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "mcoplib/tilelang_mhc_post.py",
+                "source_sha256": "4b3d2c7b1b79306cb1a6b30059fba4f3bbf7af3eddb0148a2a02f1951f89c3c1"
+              }
+            ]
+          }
+        },
+        "calibrated_peaks_tflops": {},
+        "gap": "no measured dense-precision GEMM/attention throughput calibration yet"
+      },
+      "runtime": {
+        "launch_us": {
+          "value": 5.722959621743191,
+          "method": "p1_of_measured_gpu_time",
+          "n": 223,
+          "source": {
+            "repository": "mcoplib",
+            "revision": "39511c53",
+            "relative_path": "benchmark/statistics/mcoplib_ops_performance_C600ul.csv",
+            "source_sha256": "b21f954cc04d15b426d77f14c800572ce8f74e86c440a006a7c4c424cf731286"
+          }
+        }
+      },
+      "capabilities": {
+        "attention": {
+          "fa2": true,
+          "fa3": false,
+          "fp8_kv_cache": false,
+          "flashmla_variants": []
+        },
+        "moe": {
+          "weight_formats": [
+            "bf16",
+            "fp16",
+            "fp8",
+            "w8a8",
+            "w4a16",
+            "w4a8"
+          ]
+        },
+        "communication": {
+          "mccl": true,
+          "deepep": false
+        }
+      },
+      "communication": {
+        "mccl_busbw_threshold_gbps": null,
+        "alpha_us": null,
+        "measured_busbw_gbps": null,
+        "link_bw_gbps": null,
+        "provenance": [],
+        "intra_node_bw_gbps": null,
+        "inter_node_bw_gbps": null
+      },
+      "calibration": {
+        "measured_ops": {
+          "repository": "mcoplib",
+          "revision": "39511c53",
+          "relative_path": "benchmark/statistics/mcoplib_ops_performance_C600ul.csv",
+          "source_sha256": "b21f954cc04d15b426d77f14c800572ce8f74e86c440a006a7c4c424cf731286",
+          "source_root": "bundled:mcoplib",
+          "path": "benchmark/statistics/mcoplib_ops_performance_C600ul.csv"
+        },
+        "fit": {
+          "schema": "metax-sim.calibration-fit/1",
+          "sku": "C600UL",
+          "status": "ok",
+          "source": {
+            "repository": "mcoplib",
+            "revision": "39511c53",
+            "relative_path": "benchmark/statistics/mcoplib_ops_performance_C600ul.csv",
+            "source_sha256": "b21f954cc04d15b426d77f14c800572ce8f74e86c440a006a7c4c424cf731286"
+          },
+          "source_rows": 294,
+          "partition_counts": {
+            "shared": 0,
+            "train": 223,
+            "heldout": 71
+          },
+          "quality": {
+            "min_gpu_time_s": 2e-05,
+            "bw_ceiling_gbps": 4000.0,
+            "rows_above_ceiling_rejected": 0,
+            "usable_rows": 195,
+            "heldout_usable_rows": 66
+          },
+          "hbm": {
+            "measured_bw_gbps": 1584.8622792318467,
+            "theoretical_bw_gbps": null,
+            "calibration": null,
+            "method": "max_over_declared_stream_groups_of_p95_measured_global_mem_bw",
+            "envelope_groups": [
+              "norm",
+              "rope",
+              "elementwise",
+              "moe_combine"
+            ],
+            "label": "measured_package_effective_envelope",
+            "ceiling_gbps": 4000.0,
+            "rows_above_ceiling_rejected": 0,
+            "source": {
+              "repository": "mcoplib",
+              "revision": "39511c53",
+              "relative_path": "benchmark/statistics/mcoplib_ops_performance_C600ul.csv",
+              "source_sha256": "b21f954cc04d15b426d77f14c800572ce8f74e86c440a006a7c4c424cf731286"
+            }
+          },
+          "launch": {
+            "floor_us": 5.722959621743191,
+            "method": "p1_of_measured_gpu_time",
+            "n": 223,
+            "source": {
+              "repository": "mcoplib",
+              "revision": "39511c53",
+              "relative_path": "benchmark/statistics/mcoplib_ops_performance_C600ul.csv",
+              "source_sha256": "b21f954cc04d15b426d77f14c800572ce8f74e86c440a006a7c4c424cf731286"
+            }
+          },
+          "groups": {
+            "norm": {
+              "n": 15,
+              "p95_gbps": 1045.2906436250767,
+              "max_gbps": 1271.8604077372433,
+              "achieved_bw_gbps": 1045.2906436250767,
+              "efficiency": 0.6595466731227332,
+              "percentile": 95.0,
+              "source": {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "benchmark/statistics/mcoplib_ops_performance_C600ul.csv",
+                "source_sha256": "b21f954cc04d15b426d77f14c800572ce8f74e86c440a006a7c4c424cf731286"
+              },
+              "partition": "train",
+              "family": "norm_rope_quant"
+            },
+            "rope": {
+              "n": 3,
+              "p95_gbps": 1276.980690676331,
+              "max_gbps": 1305.2385404176355,
+              "achieved_bw_gbps": 1276.980690676331,
+              "efficiency": 0.8057360613663289,
+              "percentile": 95.0,
+              "source": {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "benchmark/statistics/mcoplib_ops_performance_C600ul.csv",
+                "source_sha256": "b21f954cc04d15b426d77f14c800572ce8f74e86c440a006a7c4c424cf731286"
+              },
+              "partition": "train",
+              "family": "norm_rope_quant"
+            },
+            "quant": {
+              "n": 6,
+              "p95_gbps": 1435.5118535576225,
+              "max_gbps": 1636.9123623595906,
+              "achieved_bw_gbps": 1435.5118535576225,
+              "efficiency": 0.9057644139611857,
+              "percentile": 95.0,
+              "source": {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "benchmark/statistics/mcoplib_ops_performance_C600ul.csv",
+                "source_sha256": "b21f954cc04d15b426d77f14c800572ce8f74e86c440a006a7c4c424cf731286"
+              },
+              "partition": "train",
+              "family": "norm_rope_quant"
+            },
+            "elementwise": {
+              "n": 17,
+              "p95_gbps": 660.2700615694282,
+              "max_gbps": 892.53225931134,
+              "achieved_bw_gbps": 660.2700615694282,
+              "efficiency": 0.41661037064334,
+              "percentile": 95.0,
+              "source": {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "benchmark/statistics/mcoplib_ops_performance_C600ul.csv",
+                "source_sha256": "b21f954cc04d15b426d77f14c800572ce8f74e86c440a006a7c4c424cf731286"
+              },
+              "partition": "train",
+              "family": "norm_rope_quant"
+            },
+            "moe_combine": {
+              "n": 12,
+              "p95_gbps": 1584.8622792318467,
+              "max_gbps": 1585.6872209491169,
+              "achieved_bw_gbps": 1584.8622792318467,
+              "efficiency": 1.0,
+              "percentile": 95.0,
+              "source": {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "benchmark/statistics/mcoplib_ops_performance_C600ul.csv",
+                "source_sha256": "b21f954cc04d15b426d77f14c800572ce8f74e86c440a006a7c4c424cf731286"
+              },
+              "partition": "train",
+              "family": "moe"
+            },
+            "moe_routing": {
+              "n": 17,
+              "p95_gbps": 80.51774666969206,
+              "max_gbps": 116.00054142074865,
+              "achieved_bw_gbps": 80.51774666969206,
+              "efficiency": 0.050804254555618246,
+              "percentile": 95.0,
+              "source": {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "benchmark/statistics/mcoplib_ops_performance_C600ul.csv",
+                "source_sha256": "b21f954cc04d15b426d77f14c800572ce8f74e86c440a006a7c4c424cf731286"
+              },
+              "partition": "train",
+              "family": "moe"
+            },
+            "gemm_quant": {
+              "n": 20,
+              "p95_gbps": 388.5635083965077,
+              "max_gbps": 393.9923495351266,
+              "achieved_bw_gbps": 388.5635083965077,
+              "efficiency": 0.24517178147796995,
+              "percentile": 95.0,
+              "source": {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "benchmark/statistics/mcoplib_ops_performance_C600ul.csv",
+                "source_sha256": "b21f954cc04d15b426d77f14c800572ce8f74e86c440a006a7c4c424cf731286"
+              },
+              "partition": "train",
+              "family": "gemm"
+            },
+            "attention_paged": {
+              "n": 3,
+              "p95_gbps": 1149.0272846781916,
+              "max_gbps": 1247.393388308032,
+              "achieved_bw_gbps": 1149.0272846781916,
+              "efficiency": 0.7250013453756398,
+              "percentile": 95.0,
+              "source": {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "benchmark/statistics/mcoplib_ops_performance_C600ul.csv",
+                "source_sha256": "b21f954cc04d15b426d77f14c800572ce8f74e86c440a006a7c4c424cf731286"
+              },
+              "partition": "train",
+              "family": "attention"
+            }
+          },
+          "compute": {
+            "status": "measured_floor",
+            "measured_floor_tflops": 92.95347004124528,
+            "max_tflops": 93.22779038449468,
+            "n": 7,
+            "min_m": 128,
+            "percentile": 90.0,
+            "group": "gemm_quant",
+            "by_dtype": {
+              "fp16": {
+                "measured_floor_tflops": 92.95347004124528,
+                "max_tflops": 93.22779038449468,
+                "n": 7
+              }
+            },
+            "shape_formats": [
+              "M=<int> N=<int> K=<int>",
+              "(M N K)",
+              "[M, N, K]",
+              "(MxNxK)"
+            ],
+            "method": "percentile_2MNK_over_measured_gpu_time",
+            "note": "a measured sustained lower bound over declared compute-floor GEMM rows with M >= min_m; not a dense-precision peak and not used as one",
+            "source": {
+              "repository": "mcoplib",
+              "revision": "39511c53",
+              "relative_path": "benchmark/statistics/mcoplib_ops_performance_C600ul.csv",
+              "source_sha256": "b21f954cc04d15b426d77f14c800572ce8f74e86c440a006a7c4c424cf731286"
+            }
+          },
+          "holdout": {
+            "status": "scored",
+            "tolerance_relative": 0.5,
+            "min_samples": 8,
+            "verdict_groups": [
+              "norm",
+              "rope",
+              "elementwise",
+              "moe_combine"
+            ],
+            "verdict": "within_tolerance",
+            "groups": {
+              "norm": {
+                "status": "insufficient_rows",
+                "n_train": 15,
+                "n_heldout": 2,
+                "min_samples": 8
+              },
+              "rope": {
+                "status": "insufficient_rows",
+                "n_train": 3,
+                "n_heldout": 1,
+                "min_samples": 8
+              },
+              "quant": {
+                "status": "insufficient_rows",
+                "n_train": 6,
+                "n_heldout": 2,
+                "min_samples": 8
+              },
+              "elementwise": {
+                "status": "insufficient_rows",
+                "n_train": 17,
+                "n_heldout": 4,
+                "min_samples": 8
+              },
+              "moe_combine": {
+                "status": "scored",
+                "train_p95_gbps": 1584.8622792318467,
+                "heldout_p95_gbps": 1594.6573745259664,
+                "relative_delta": 0.0061804078641250326,
+                "n_train": 12,
+                "n_heldout": 9
+              },
+              "moe_routing": {
+                "status": "insufficient_rows",
+                "n_train": 17,
+                "n_heldout": 7,
+                "min_samples": 8
+              },
+              "gemm_quant": {
+                "status": "insufficient_rows",
+                "n_train": 20,
+                "n_heldout": 3,
+                "min_samples": 8
+              },
+              "attention_paged": {
+                "status": "insufficient_rows",
+                "n_train": 3,
+                "n_heldout": 2,
+                "min_samples": 8
+              }
+            }
+          }
+        },
+        "quality_bw_ceiling_gbps": 4000.0
+      },
+      "provenance": [
+        {
+          "repository": "mcoplib",
+          "revision": "39511c53",
+          "relative_path": "Skills/optimized-cuda-kernels/references/c600-optimization-guide.md",
+          "source_sha256": "6c24a5ec106cb270d22170f8b6f54b40817256cdbe0724230db7709db685fff9"
+        },
+        {
+          "repository": "mcoplib",
+          "revision": "39511c53",
+          "relative_path": "mcoplib/tilelang_mhc_post.py",
+          "source_sha256": "4b3d2c7b1b79306cb1a6b30059fba4f3bbf7af3eddb0148a2a02f1951f89c3c1"
+        },
+        {
+          "repository": "mcoplib",
+          "revision": "39511c53",
+          "relative_path": "benchmark/statistics/mcoplib_ops_performance_C600ul.csv",
+          "source_sha256": "b21f954cc04d15b426d77f14c800572ce8f74e86c440a006a7c4c424cf731286",
+          "source_root": "bundled:mcoplib",
+          "path": "benchmark/statistics/mcoplib_ops_performance_C600ul.csv"
+        },
+        {
+          "repository": "vLLM-metax",
+          "revision": "2b99eff7",
+          "relative_path": "docs/release/0.29.0/en.md",
+          "source_sha256": "05422b440a3e2e8a2d80cd38c4fbd080b9f3c4d96cf5872b9615ef4bfa267e94"
+        },
+        {
+          "repository": "TileOPs-Metax",
+          "revision": "86be53a7",
+          "relative_path": "src/tileops/manifest/spec/gemm.yaml",
+          "source_sha256": "da7edca798bcf533ae2d39575147ab6e43d4d55125bc5e2e7580a9ee56685234"
+        },
+        {
+          "repository": "TileOPs-Metax",
+          "revision": "86be53a7",
+          "relative_path": "src/tileops/manifest/spec/attention.yaml",
+          "source_sha256": "b025e92dc9ebd7ac874f97ede69d7ff2a59668fcc07ebd70cdf1c4cd1fb85e07"
+        },
+        {
+          "repository": "TileOPs-Metax",
+          "revision": "86be53a7",
+          "relative_path": "src/tileops/manifest/spec/moe.yaml",
+          "source_sha256": "2353d1498d2ac5894d885952831bd3e5d378949dbb9ae6e5e37fcadef8b3c675"
+        }
+      ],
+      "gaps": [
+        "HBM capacity (hbm_gb) is not present in available evidence; materialization is N/A until mx-smi/live calibration supplies it",
+        "FlashMLA xcore variant mapping is not evidenced for this SKU",
+        "no MCCL busbw threshold for this SKU; collective prediction is N/A",
+        "compute peaks are derived geometry; predicted compute is N/A",
+        "measured HBM bandwidth is a dual-die package envelope and may exceed the C600-U single-die elementwise wall (1300-1400 GB/s); the package measurement is kept for this dual-die SKU and the single-die wall is not applied as its ceiling"
+      ]
+    },
+    "C600": {
+      "sku": "C600",
+      "display_name": "MetaX C600",
+      "aliases": [
+        "C600",
+        "MXC600",
+        "MetaX C600"
+      ],
+      "arch_family": "MACA",
+      "calibration_status": "uncalibrated",
+      "geometry": {
+        "hbm_gb": null,
+        "ap_count": 28,
+        "l2_mb": 2,
+        "smem_kb": 128,
+        "warp_size": 64,
+        "ranks_per_node": 8,
+        "dies_per_package": 1
+      },
+      "hbm": {
+        "theoretical_bw_gbps": null,
+        "measured_bw_gbps": null,
+        "datasheet_dual_die_tbps": [
+          3.4,
+          4.0
+        ],
+        "single_die_wall_gbps": [
+          1300,
+          1400
+        ],
+        "theoretical_scope": "no per-SKU measured statistics available; the datasheet 3.4-4.0 TB/s is dual-die",
+        "datasheet_source": {
+          "repository": "mcoplib",
+          "revision": "39511c53",
+          "relative_path": "Skills/optimized-cuda-kernels/references/c600-optimization-guide.md",
+          "source_sha256": "6c24a5ec106cb270d22170f8b6f54b40817256cdbe0724230db7709db685fff9"
+        },
+        "quality_bw_ceiling_gbps": 1400.0,
+        "measured_bw_label": "capped_effective_envelope"
+      },
+      "compute": {
+        "peaks_tflops": {
+          "fp16": {
+            "value": 54.4768,
+            "basis": "derived_theoretical",
+            "evidence_strength": "derived",
+            "derivation": {
+              "mma": "16x16x16",
+              "flops_per_mma": 8192,
+              "cycles_per_mma": 32,
+              "ap_count": 28,
+              "peu_per_ap": 4,
+              "clock_mhz": 1900
+            },
+            "provenance": [
+              {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "Skills/optimized-cuda-kernels/references/c600-optimization-guide.md",
+                "source_sha256": "6c24a5ec106cb270d22170f8b6f54b40817256cdbe0724230db7709db685fff9"
+              }
+            ]
+          },
+          "bf16": {
+            "value": 54.4768,
+            "basis": "derived_theoretical",
+            "evidence_strength": "derived",
+            "derivation": {
+              "mma": "16x16x16",
+              "flops_per_mma": 8192,
+              "cycles_per_mma": 32,
+              "ap_count": 28,
+              "peu_per_ap": 4,
+              "clock_mhz": 1900
+            },
+            "provenance": [
+              {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "Skills/optimized-cuda-kernels/references/c600-optimization-guide.md",
+                "source_sha256": "6c24a5ec106cb270d22170f8b6f54b40817256cdbe0724230db7709db685fff9"
+              }
+            ]
+          },
+          "tf32": {
+            "value": 27.2384,
+            "basis": "derived_theoretical",
+            "evidence_strength": "derived",
+            "derivation": {
+              "mma": "16x16x8",
+              "flops_per_mma": 4096,
+              "cycles_per_mma": 32,
+              "ap_count": 28,
+              "peu_per_ap": 4,
+              "clock_mhz": 1900
+            },
+            "provenance": [
+              {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "Skills/optimized-cuda-kernels/references/c600-optimization-guide.md",
+                "source_sha256": "6c24a5ec106cb270d22170f8b6f54b40817256cdbe0724230db7709db685fff9"
+              }
+            ]
+          },
+          "fp8": {
+            "value": 108.9536,
+            "basis": "derived_theoretical",
+            "evidence_strength": "derived",
+            "derivation": {
+              "mma": "16x16x32",
+              "flops_per_mma": 16384,
+              "cycles_per_mma": 32,
+              "ap_count": 28,
+              "peu_per_ap": 4,
+              "clock_mhz": 1900
+            },
+            "provenance": [
+              {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "Skills/optimized-cuda-kernels/references/c600-optimization-guide.md",
+                "source_sha256": "6c24a5ec106cb270d22170f8b6f54b40817256cdbe0724230db7709db685fff9"
+              }
+            ]
+          },
+          "int8": {
+            "value": 108.9536,
+            "basis": "derived_theoretical",
+            "evidence_strength": "derived",
+            "derivation": {
+              "mma": "16x16x32",
+              "flops_per_mma": 16384,
+              "cycles_per_mma": 32,
+              "ap_count": 28,
+              "peu_per_ap": 4,
+              "clock_mhz": 1900
+            },
+            "provenance": [
+              {
+                "repository": "mcoplib",
+                "revision": "39511c53",
+                "relative_path": "Skills/optimized-cuda-kernels/references/c600-optimization-guide.md",
+                "source_sha256": "6c24a5ec106cb270d22170f8b6f54b40817256cdbe0724230db7709db685fff9"
+              }
+            ]
+          }
+        },
+        "calibrated_peaks_tflops": {},
+        "gap": "no measured dense-precision GEMM/attention throughput calibration yet"
+      },
+      "runtime": {
+        "launch_us": null,
+        "launch_us_reason": "not_calibrated"
+      },
+      "capabilities": {
+        "attention": {
+          "fa2": true,
+          "fa3": false,
+          "fp8_kv_cache": false,
+          "flashmla_variants": []
+        },
+        "moe": {
+          "weight_formats": [
+            "bf16",
+            "fp16",
+            "fp8",
+            "w8a8",
+            "w4a16",
+            "w4a8"
+          ]
+        },
+        "communication": {
+          "mccl": true,
+          "deepep": false
+        }
+      },
+      "communication": {
+        "mccl_busbw_threshold_gbps": null,
+        "alpha_us": null,
+        "measured_busbw_gbps": null,
+        "link_bw_gbps": null,
+        "provenance": [],
+        "intra_node_bw_gbps": null,
+        "inter_node_bw_gbps": null
+      },
+      "calibration": {
+        "measured_ops": null,
+        "fit": {},
+        "quality_bw_ceiling_gbps": 1400.0
+      },
+      "provenance": [
+        {
+          "repository": "mcoplib",
+          "revision": "39511c53",
+          "relative_path": "Skills/optimized-cuda-kernels/references/c600-optimization-guide.md",
+          "source_sha256": "6c24a5ec106cb270d22170f8b6f54b40817256cdbe0724230db7709db685fff9"
+        },
+        {
+          "repository": "TileOPs-Metax",
+          "revision": "86be53a7",
+          "relative_path": "src/tileops/manifest/spec/gemm.yaml",
+          "source_sha256": "da7edca798bcf533ae2d39575147ab6e43d4d55125bc5e2e7580a9ee56685234"
+        },
+        {
+          "repository": "TileOPs-Metax",
+          "revision": "86be53a7",
+          "relative_path": "src/tileops/manifest/spec/attention.yaml",
+          "source_sha256": "b025e92dc9ebd7ac874f97ede69d7ff2a59668fcc07ebd70cdf1c4cd1fb85e07"
+        },
+        {
+          "repository": "TileOPs-Metax",
+          "revision": "86be53a7",
+          "relative_path": "src/tileops/manifest/spec/moe.yaml",
+          "source_sha256": "2353d1498d2ac5894d885952831bd3e5d378949dbb9ae6e5e37fcadef8b3c675"
+        }
+      ],
+      "gaps": [
+        "no C600 per-op statistics CSV is bundled; the SKU is registered but not calibrated",
+        "HBM capacity and single-die theoretical bandwidth are not evidenced",
+        "no MCCL threshold for this SKU; collective prediction is N/A"
+      ]
+    }
+  }
+}

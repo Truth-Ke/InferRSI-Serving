@@ -1,0 +1,104 @@
+# mcoplib / torch_maca ABI and version triage table.
+# Stable codes are MXTR-<SUBSYSTEM>-NNN. Never renumber a shipped code; append
+# a new code instead. Signatures, workarounds and provenance are data only.
+# source_sha256 is the SHA-256 of the evidence fixture named by the source locator.
+schema: metax-debug-triage-table/1
+domain: mcoplib_abi
+revision: 1
+entries:
+  - code: MXTR-ABI-001
+    title: Torch/MACA ABI mismatch (undefined c10_cuda symbol)
+    subsystem: torch_maca
+    severity: critical
+    confidence: high
+    triggers:
+      - pattern: 'undefined symbol: _ZN3c104cuda29c10_cuda_check_implementation'
+      - pattern: 'undefined symbol: _ZN3c104cuda'
+      - pattern: 'ImportError.*undefined symbol.*_ZN3c104cuda'
+    workarounds:
+      - Match torch_maca and mcoplib to the same release line; mcoplib 0.4.9 and later require torch 2.10 or newer.
+      - Rebuild custom operators and mcoplib against the installed torch_maca; do not run a torch2.10-built extension on torch2.8.
+      - Record torch_version and torch_maca_version in the environment fingerprint before retrying.
+    provenance:
+      - source: 'mcoplib@39511c53:README.md#QA'
+        source_sha256: '965b0baed65ec1c5538baa2faf900aef95bf0130132bac1f6db3651497a25dca'
+        quote: 'ImportError: ... undefined symbol: _ZN3c104cuda29c10_cuda_check_implementationEiPKcS2_jb'
+      - source: 'mcoplib@39511c53:CLAUDE.md#version--runtime-checks'
+        source_sha256: '339a6f6aa7aa236f435a0cc9ce69c4fd7808b1fcea8e14c5e9b8f64fb701f3a8'
+      - source: 'mcoplib@39511c53:README.md#mcoplib-分支及对应的vllm--sglang-版本'
+        source_sha256: '965b0baed65ec1c5538baa2faf900aef95bf0130132bac1f6db3651497a25dca'
+    notes: The mangled symbol is the observable signature; the root cause is a torch/extension ABI mismatch.
+
+  - code: MXTR-ABI-002
+    title: mcoplib runtime minimum-compatibility check failed
+    subsystem: mcoplib
+    severity: high
+    confidence: high
+    triggers:
+      - pattern: 'MACA minimum compatibility check failed'
+      - pattern: 'Min_Compatibility_Maca_Version.{0,200}(mismatch|lower than|failed|below)'
+    workarounds:
+      - Install a MACA SDK at or above the floor recorded in mcoplib/version.
+      - Compare only major.minor.patch; date-based master builds skip the release floor check.
+      - Do not mask the failure in production; the mcoplib README bypass is for diagnosis only.
+    provenance:
+      - source: 'mcoplib@39511c53:mcoplib/__init__.py'
+        source_sha256: '9048af85a32d6128051ada396c1cbb0e9ec8643a668cd6e1b0c834a351157a7a'
+      - source: 'mcoplib@39511c53:CLAUDE.md#version--runtime-checks'
+        source_sha256: '339a6f6aa7aa236f435a0cc9ce69c4fd7808b1fcea8e14c5e9b8f64fb701f3a8'
+
+  - code: MXTR-ABI-003
+    title: Mixed csrc/mcoplib build causes missing kernel symbols
+    subsystem: mcoplib
+    severity: high
+    confidence: high
+    triggers:
+      - pattern: 'missing kernel symbols'
+      - pattern: '(undefined symbol|No such operator).{0,120}(torch\.ops|mcoplib)'
+      - pattern: 'mcoplib.{0,120}(symbol|operator).{0,80}(not found|missing)'
+    workarounds:
+      - Rebuild the local csrc against the exact mcoplib build installed at runtime.
+      - Use the mcoplib wheel pinned by the matching vLLM-MetaX or SGLang release line.
+      - Verify the extension load path and build provenance instead of assuming a successful compile is loaded.
+    provenance:
+      - source: 'vLLM-metax@2b99eff7:docs/release/0.29.0/en.md#4-upgrade-notes'
+        source_sha256: '05422b440a3e2e8a2d80cd38c4fbd080b9f3c4d96cf5872b9615ef4bfa267e94'
+        quote: 'Mixing a locally built csrc with a different mcoplib build can cause missing kernel symbols.'
+      - source: 'mcoplib@39511c53:README.md#mcoplib-分支及对应的vllm--sglang-版本'
+        source_sha256: '965b0baed65ec1c5538baa2faf900aef95bf0130132bac1f6db3651497a25dca'
+
+  - code: MXTR-ABI-004
+    title: mcoplib default op submodule disabled
+    subsystem: mcoplib
+    severity: medium
+    confidence: high
+    triggers:
+      - pattern: 'BUILD_DEFAULT_OP_SUBMODULE\s*=\s*(OFF|0|false|False)'
+      - pattern: 'BUILD_DEFAULT_OP_SUBMODULE.{0,80}(disabled|disable)'
+      - pattern: 'import mcoplib.*(failed|error).{0,120}default op'
+    workarounds:
+      - Keep BUILD_DEFAULT_OP_SUBMODULE enabled; default ops are a hard import dependency for other mcoplib modules.
+      - Reinstall the pinned mcoplib wheel instead of disabling default op builds.
+    provenance:
+      - source: 'mcoplib@39511c53:README.md#通过环境变量控制编译'
+        source_sha256: '965b0baed65ec1c5538baa2faf900aef95bf0130132bac1f6db3651497a25dca'
+      - source: 'mcoplib@39511c53:CLAUDE.md#common-gotchas'
+        source_sha256: '339a6f6aa7aa236f435a0cc9ce69c4fd7808b1fcea8e14c5e9b8f64fb701f3a8'
+
+  - code: MXTR-ABI-005
+    title: mcoplib wheel lacks version metadata
+    subsystem: mcoplib
+    severity: low
+    confidence: medium
+    triggers:
+      - pattern: 'no version file|version file.{0,80}(missing|not found)'
+      - pattern: '(cannot|unable to).{0,60}(display|show|read).{0,40}version'
+      - pattern: '无法显示版本信息|版本文件.{0,40}(缺失|不存在)'
+    workarounds:
+      - Install git in the build environment and rebuild the wheel; without git the branch and commit fall back to unknown.
+      - Read the effective mcoplib version from the installed package metadata before matching the release matrix.
+    provenance:
+      - source: 'mcoplib@39511c53:README.md#QA'
+        source_sha256: '965b0baed65ec1c5538baa2faf900aef95bf0130132bac1f6db3651497a25dca'
+      - source: 'mcoplib@39511c53:CLAUDE.md#common-gotchas'
+        source_sha256: '339a6f6aa7aa236f435a0cc9ce69c4fd7808b1fcea8e14c5e9b8f64fb701f3a8'

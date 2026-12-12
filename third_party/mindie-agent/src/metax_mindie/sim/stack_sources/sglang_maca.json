@@ -1,0 +1,109 @@
+{
+  "schema": "metax-sim-stack-source/1",
+  "stack": "sglang-maca",
+  "vendor": "MetaX",
+  "repository": "MetaX-MACA/sglang",
+  "revision": "1c1ca8ba367ba7ff3032870c30fd197926164d1f",
+  "branch": "release/v0.5.22",
+  "description": "Version-conditioned SGLang-MACA stack rows. The version matrix is copied from the pinned mcoplib release table; the build version encoding is copied from the pinned SGLang version policy.",
+  "releases": [
+    {
+      "stack_version": "0.5.13",
+      "mcoplib": ["0.4.8", "0.4.9"],
+      "evidence": {
+        "repository": "MetaX-MACA/mcoplib",
+        "revision": "39511c53f37e309128284b5fd0097cbe3ee721de",
+        "relative_path": "README.md",
+        "source_sha256": "965b0baed65ec1c5538baa2faf900aef95bf0130132bac1f6db3651497a25dca",
+        "section": "mcoplib branch -> vllm && sglang version table"
+      }
+    },
+    {
+      "stack_version": "0.5.14",
+      "mcoplib": ["0.4.10"],
+      "evidence": {
+        "repository": "MetaX-MACA/mcoplib",
+        "revision": "39511c53f37e309128284b5fd0097cbe3ee721de",
+        "relative_path": "README.md",
+        "source_sha256": "965b0baed65ec1c5538baa2faf900aef95bf0130132bac1f6db3651497a25dca",
+        "section": "mcoplib branch -> vllm && sglang version table"
+      }
+    },
+    {
+      "stack_version": "0.5.17",
+      "mcoplib": ["0.4.11", "0.4.12", "0.4.13"],
+      "evidence": {
+        "repository": "MetaX-MACA/mcoplib",
+        "revision": "39511c53f37e309128284b5fd0097cbe3ee721de",
+        "relative_path": "README.md",
+        "source_sha256": "965b0baed65ec1c5538baa2faf900aef95bf0130132bac1f6db3651497a25dca",
+        "section": "mcoplib branch -> vllm && sglang version table"
+      }
+    },
+    {
+      "stack_version": "0.5.19",
+      "mcoplib": ["0.4.14", "0.4.15"],
+      "evidence": {
+        "repository": "MetaX-MACA/mcoplib",
+        "revision": "39511c53f37e309128284b5fd0097cbe3ee721de",
+        "relative_path": "README.md",
+        "source_sha256": "965b0baed65ec1c5538baa2faf900aef95bf0130132bac1f6db3651497a25dca",
+        "section": "mcoplib branch -> vllm && sglang version table"
+      }
+    },
+    {
+      "stack_version": "0.5.21",
+      "mcoplib": ["0.4.15", "0.4.16"],
+      "evidence": {
+        "repository": "MetaX-MACA/mcoplib",
+        "revision": "39511c53f37e309128284b5fd0097cbe3ee721de",
+        "relative_path": "README.md",
+        "source_sha256": "965b0baed65ec1c5538baa2faf900aef95bf0130132bac1f6db3651497a25dca",
+        "section": "mcoplib branch -> vllm && sglang version table"
+      }
+    },
+    {
+      "stack_version": "0.5.22",
+      "mcoplib": ["0.4.16"],
+      "evidence": {
+        "repository": "MetaX-MACA/mcoplib",
+        "revision": "39511c53f37e309128284b5fd0097cbe3ee721de",
+        "relative_path": "README.md",
+        "source_sha256": "965b0baed65ec1c5538baa2faf900aef95bf0130132bac1f6db3651497a25dca",
+        "section": "mcoplib branch -> vllm && sglang version table"
+      }
+    }
+  ],
+  "feature_mechanisms": [
+    {
+      "id": "maca_build_version_local_segment",
+      "releases": ["0.5.22"],
+      "mechanism": "The SGLang base version is 0.5.22 and the build suffix is <commit>-maca<MACA_AI_VERSION>; the local segment keeps repeated MACA version parts.",
+      "effect": "stack identity must include the commit and MACA AI version. It is a version key, never a timing multiplier.",
+      "evidence": {
+        "repository": "MetaX-MACA/sglang",
+        "revision": "1c1ca8ba367ba7ff3032870c30fd197926164d1f",
+        "relative_path": "python/sglang/_build_version.py",
+        "source_sha256": "3c6151e825bc562e04369eae35c2bb916c72eb0f29d496b85faf9da3354f17a4",
+        "section": "BASE_VERSION / version_scheme"
+      }
+    },
+    {
+      "id": "sglang_mcoplib_compatibility_matrix",
+      "releases": ["0.5.13", "0.5.14", "0.5.17", "0.5.19", "0.5.21", "0.5.22"],
+      "mechanism": "The mcoplib release table pairs each SGLang version with one or more mcoplib releases; mcoplib >= 0.4.9 requires torch >= 2.10.",
+      "effect": "a stack/source comparison must pin both rows; an unlisted pair is N/A, not inferred.",
+      "evidence": {
+        "repository": "MetaX-MACA/mcoplib",
+        "revision": "39511c53f37e309128284b5fd0097cbe3ee721de",
+        "relative_path": "README.md",
+        "source_sha256": "965b0baed65ec1c5538baa2faf900aef95bf0130132bac1f6db3651497a25dca",
+        "section": "mcoplib branch -> vllm && sglang version table"
+      }
+    }
+  ],
+  "gaps": [
+    "Only version pairing rows are declared. SGLang-MACA release feature notes are not available as separate per-release documents, so no feature row is inferred from the vLLM-MetaX release notes.",
+    "Rows are version-conditioned capability/identity facts, not measured timings."
+  ]
+}

@@ -1,0 +1,9 @@
+# Search operators with the deployment topology
+
+Inspect model construction, weight partitioning, dispatch, parallel groups, and the target runtime's router and PD transfer implementations. CLI support is weak evidence for a model. Match hardware gates, dtype, checkpoint and relevant source commits. Design representative single, replica and PD candidates when supported; treat each as the whole deployment.
+
+Use L1 before timing a changed stack. Compare L2 at common load, then explore an appropriate load range if needed. Keep the fixed GPU set unchanged. Handoff the strongest viable deployment, observed trade-offs and log locations.
+
+Example: with four assigned cards, consider one 4-card instance, two 2-card replicas, and a 2-card prefill / 2-card decode pipeline. A c40 timeout triggers a lower or intermediate probe. A model check that rejects the PD topology closes its dependent branches until a compatible setting is proposed.
+
+References when available: Agent4Kernel’s `commit-change-analysis` and `sglang-profiling-keyline-diff`. Compare actual installed code and startup keylines for dispatch, fallback and effective options; capture a representative trace only when those facts remain unclear.

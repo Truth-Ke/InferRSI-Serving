@@ -1,0 +1,136 @@
+"""Internal commands used by the deployment optimization skill."""
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+from ._commands import probe_command
+from ._metax import _mx_smi_records, inspect_runtime
+from ._metax_demo import resolve_sglang_source, verify_target_python
+from ._records import atomic_write_json
+from .benchmark import recommend
+from .workflow import run_trial
+from .optimize import optimize
+
+
+def read(path):
+    return json.loads(Path(path).read_text())
+
+
+def discover(args):
+    source = resolve_sglang_source(args.sglang_source)
+    env = os.environ.copy()
+    if source:
+        env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(source), env.get("PYTHONPATH")]))
+    origin = verify_target_python(args.python, env, source)
+    devices = probe_command(["mx-smi", "-L"])
+    version = subprocess.run(
+        [args.python, "-c", "from importlib.metadata import version; print(version('sglang'))"],
+        env=env, capture_output=True, text=True, timeout=20,
+    )
+    target = {
+        "python": args.python,
+        "sglang_origin": origin,
+        "installed_sglang_distribution": version.stdout.strip() if version.returncode == 0 else None,
+        "sglang_source": str(source) if source else None,
+        "revision": probe_command(["git", "-C", str(source), "rev-parse", "HEAD"]) if source else None,
+        "devices": _mx_smi_records(devices["stdout"]),
+        "runtime": inspect_runtime(probe_command),
+        "processes": probe_command(["mx-smi", "--show-all-process"]),
+        "memory": probe_command(["mx-smi", "--show-memory"]),
+        "device_probe": devices,
+    }
+    if args.output:
+        path = Path(args.output)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        atomic_write_json(path, target)
+    return target
+
+
+def report(task, root):
+    trials = [
+        {"path": str(path), **read(path)}
+        for path in sorted(root.glob("*/trial.json"))
+    ]
+    return recommend(task, trials)
+
+
+def triage(args):
+    """Pass saved trial logs to the optional MindIE debugger."""
+    logs = sorted(args.trial.glob("*.log"))
+    if not logs:
+        raise ValueError(f"no trial logs in {args.trial}")
+    argv = [args.mindie, "debugger", "triage", "--json"]
+    for log in logs:
+        argv.extend(["--log", str(log)])
+    if args.sku:
+        argv.extend(["--sku", args.sku])
+    completed = subprocess.run(argv, capture_output=True, text=True)
+    if completed.returncode:
+        raise ValueError(completed.stderr.strip() or completed.stdout.strip())
+    return json.loads(completed.stdout)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    probe = commands.add_parser("discover")
+    probe.add_argument("--python", default=sys.executable)
+    probe.add_argument("--sglang-source", default="")
+    probe.add_argument("--output")
+    trial = commands.add_parser("trial")
+    trial.add_argument("--task", required=True)
+    trial.add_argument("--candidate", required=True)
+    trial.add_argument("--scenarios")
+    trial.add_argument("--output", type=Path, required=True)
+    summary = commands.add_parser("report")
+    summary.add_argument("--task", required=True)
+    summary.add_argument("--runs", type=Path, required=True)
+    summary.add_argument("--output", type=Path)
+    debug = commands.add_parser("debug", help="triage recorded logs using MindIE Agent")
+    debug.add_argument("--trial", type=Path, required=True)
+    debug.add_argument("--mindie", default="metax-mindie")
+    debug.add_argument("--sku")
+    debug.add_argument("--output", type=Path)
+    workflow = commands.add_parser("optimize", help="run baseline, staged search and L3")
+    workflow.add_argument("--task", required=True)
+    workflow.add_argument("--plan", required=True)
+    workflow.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    try:
+        if args.command == "discover":
+            result = discover(args)
+        elif args.command == "trial":
+            task = read(args.task)
+            scenarios = read(args.scenarios) if args.scenarios else task["acceptance_scenarios"]
+            result = run_trial(task, read(args.candidate), scenarios, args.output)
+        elif args.command == "report":
+            result = report(read(args.task), args.runs)
+        elif args.command == "optimize":
+            task = read(args.task)
+            facts = discover(argparse.Namespace(
+                python=task["python"], sglang_source=task.get("sglang_source", ""), output=None,
+            ))
+            result = optimize(task, read(args.plan), args.output)
+            atomic_write_json(args.output / "host.json", facts)
+            atomic_write_json(args.output / "report.json", result)
+        else:
+            result = triage(args)
+        if args.command in {"debug", "report"} and args.output:
+            atomic_write_json(args.output, result)
+    except (OSError, TypeError, ValueError, KeyError, RuntimeError, subprocess.TimeoutExpired) as exc:
+        print(f"inferrsi-serving: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
+    if args.command == "trial" and (result["failure"] or not result["cleanup_ok"]):
+        return 2
+    if args.command == "optimize" and result["status"] == "baseline_failed":
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

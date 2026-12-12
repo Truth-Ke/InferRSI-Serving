@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "inferrsi-serving"
+version = "0.1.0"
+requires-python = ">=3.10"
+description = "Agent-driven SGLang deployment experiments on MetaX"
+license = {file = "LICENSE"}
+
+[project.scripts]
+inferrsi-serving = "inferrsi_serving.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["inferrsi_serving*"]

@@ -1,0 +1,216 @@
+# vLLM-MetaX / SGLang / mcTlass framework triage table.
+# Stable codes are MXTR-<SUBSYSTEM>-NNN. Never renumber a shipped code; append
+# a new code instead. Signatures, workarounds and provenance are data only.
+# source_sha256 is the SHA-256 of the evidence fixture named by the source locator.
+schema: metax-debug-triage-table/1
+domain: framework
+revision: 1
+entries:
+  - code: MXTR-FW-001
+    title: LoRA MoE small-batch graph capture raises XNACK / ATU fault
+    subsystem: vllm_metax
+    severity: high
+    confidence: high
+    conditions:
+      vllm_metax: '>=0.29.0'
+    triggers:
+      - pattern: 'XNACK.{0,160}ATU|ATU.{0,160}XNACK'
+      - pattern: '(lora|max[-_]lora[-_]rank).{0,200}(XNACK|ATU)'
+      - pattern: '(XNACK|ATU).{0,200}(lora|max[-_]lora[-_]rank)'
+    workarounds:
+      - Use --max-lora-rank 128 as documented for the small-batch fast path, then regress accuracy.
+      - If the fault persists, disable the LoRA fast path or run the affected workload eagerly while collecting evidence.
+      - Keep the MACA runtime, torch_maca and mcoplib versions in the reproduction record.
+    provenance:
+      - source: 'vLLM-metax@2b99eff7:docs/release/0.29.0/en.md#5-known-issues'
+        source_sha256: '05422b440a3e2e8a2d80cd38c4fbd080b9f3c4d96cf5872b9615ef4bfa267e94'
+        quote: 'The small-batch fast path can raise an XNACK / ATU fault during capture; use --max-lora-rank 128'
+      - source: 'vLLM-metax@2b99eff7:vllm_metax/model_executor/layers/attention/mla_attention.py'
+        source_sha256: 'b547fc8a61057a624fe52badc224f79b43268963fad438fd859b401a857760c4'
+    notes: XNACK and ATU faults surface as illegal memory access and can terminate the engine.
+
+  - code: MXTR-FW-002
+    title: DeepSeek-R1 W4A8 MLA + MTP ATU fault during warmup decode
+    subsystem: vllm_metax
+    severity: high
+    confidence: medium
+    conditions:
+      vllm_metax: '>=0.29.0'
+    triggers:
+      - pattern: '(MLA.{0,100}MTP|MTP.{0,100}MLA).{0,240}(ATU|warmup)'
+      - pattern: '(W4A8|DeepSeek-R1).{0,160}(ATU|warmup decode)'
+      - pattern: '(ATU|warmup decode).{0,160}(W4A8|MLA)'
+    workarounds:
+      - Exclude the affected configuration from the supported baseline until the MACA-side fix is available.
+      - Reproduce with MTP disabled or with the nearest validated release configuration.
+      - Capture warmup-decode inputs with the framework kernel logging path before changing kernels.
+    provenance:
+      - source: 'vLLM-metax@2b99eff7:docs/release/0.29.0/en.md#5-known-issues'
+        source_sha256: '05422b440a3e2e8a2d80cd38c4fbd080b9f3c4d96cf5872b9615ef4bfa267e94'
+        quote: 'Some DeepSeek-R1 W4A8 / MLA + MTP configurations still fail during warmup decode with an ATU fault'
+      - source: 'vLLM-metax@2b99eff7:docs/release/0.29.0/zh.md#5-known-issues'
+        source_sha256: '8b7b3d9332ca9557f37c0667770b71d49ab183015c68bd17a137815b77e99eae'
+
+  - code: MXTR-FW-003
+    title: FA3-dependent FP8 KV cache is unavailable on MACA
+    subsystem: attention
+    severity: high
+    confidence: high
+    triggers:
+      - pattern: 'FP8 KV cache.{0,160}(unavailable|not supported|requires FA3|FA3 only)'
+      - pattern: '(unavailable|not supported).{0,160}FP8 KV cache'
+      - pattern: 'FA3.{0,160}(unavailable|not supported|not provided)'
+      - pattern: '(only|exposes) FA2.{0,160}(FP8|KV)'
+    workarounds:
+      - Use a BF16 or FP16 KV cache on MACA; do not enable upstream paths that depend on FA3 FP8 KV cache.
+      - Select an attention backend and quantization plan that is validated for FA2 on the installed release.
+      - Record the capability gap as N/A rather than inferring FA3 support from upstream vLLM.
+    provenance:
+      - source: 'vLLM-metax@2b99eff7:docs/release/0.29.0/en.md#5-known-issues'
+        source_sha256: '05422b440a3e2e8a2d80cd38c4fbd080b9f3c4d96cf5872b9615ef4bfa267e94'
+        quote: 'MACA exposes FA2 only; upstream paths that require FA3 FP8 KV cache remain unavailable'
+      - source: 'vLLM-metax@2b99eff7:docs/release/0.28.0/en.md#5-known-issues'
+        source_sha256: '5885a82299335c9f2d08087b180071a1892a061346992e280c12057e7bc90cad'
+
+  - code: MXTR-FW-004
+    title: Hunyuan Transformers backend needs --enforce-eager for graph capture
+    subsystem: vllm_metax
+    severity: medium
+    confidence: high
+    conditions:
+      vllm_metax: '>=0.29.0'
+    triggers:
+      - pattern: 'Hunyuan.{0,200}(CUDA.?graph|graph capture|capture).{0,120}(fail|error|crash)'
+      - pattern: '(CUDA.?graph|graph capture|capture).{0,200}(fail|error|crash).{0,120}Hunyuan'
+      - pattern: 'Hunyuan.{0,200}--?enforce-eager'
+      - pattern: '--?enforce-eager.{0,200}Hunyuan'
+    workarounds:
+      - Run the Hunyuan Transformers backend with --enforce-eager until the MACA-side graph fix is available.
+      - Verify that the eager restriction is acceptable for the accuracy tool in use; msprobe-style tools may also require eager execution.
+      - Do not generalize the workaround to graph-safe backends without evidence.
+    provenance:
+      - source: 'vLLM-metax@2b99eff7:docs/release/0.29.0/en.md#5-known-issues'
+        source_sha256: '05422b440a3e2e8a2d80cd38c4fbd080b9f3c4d96cf5872b9615ef4bfa267e94'
+        quote: 'CUDA-graph capture can fail in the Transformers backend; use --enforce-eager'
+
+  - code: MXTR-FW-005
+    title: DeepSeek-V4 tensor parallel size must divide checkpoint o_groups
+    subsystem: vllm_metax
+    severity: high
+    confidence: high
+    conditions:
+      vllm_metax: '>=0.28.0'
+    triggers:
+      - pattern: '(\bTP\b|tensor parallel).{0,160}(must divide|divisibility|not divisible|invalid|unsupported)'
+      - pattern: 'o_groups.{0,160}(must divide|not divisible|invalid|mismatch|unsupported)'
+      - pattern: '(\bTP\b|tensor parallel)\s*=\s*16.{0,120}(invalid|unsupported|error|fail).{0,120}o_groups\s*=\s*8'
+      - pattern: 'o_groups\s*=\s*8.{0,120}(\bTP\b|tensor parallel)\s*=\s*16.{0,120}(invalid|unsupported|error|fail)'
+    workarounds:
+      - Choose a TP size that divides the checkpoint o_groups exactly.
+      - For checkpoints with 8 groups, use TP8 x PP2 or TP8 x DP2 as documented instead of TP16.
+      - Validate the parallel plan against the checkpoint config before launching the server.
+    provenance:
+      - source: 'vLLM-metax@2b99eff7:docs/release/0.29.0/en.md#5-known-issues'
+        source_sha256: '05422b440a3e2e8a2d80cd38c4fbd080b9f3c4d96cf5872b9615ef4bfa267e94'
+        quote: 'TP must divide the checkpoint o_groups; use TP8 x PP2 or TP8 x DP2 for Flash checkpoints with 8 groups'
+      - source: 'vLLM-metax@2b99eff7:docs/release/0.28.0/en.md#5-known-issues'
+        source_sha256: '5885a82299335c9f2d08087b180071a1892a061346992e280c12057e7bc90cad'
+
+  - code: MXTR-FW-006
+    title: tilelang / TVM FFI dependency conflict
+    subsystem: dependencies
+    severity: medium
+    confidence: high
+    triggers:
+      - pattern: 'tilelang.{0,200}(tvm|tvm[-_ ]?ffi).{0,200}(conflict|version|pin)'
+      - pattern: '(tvm|tvm[-_ ]?ffi).{0,200}tilelang.{0,200}(conflict|version|pin)'
+      - pattern: '(maca\.txt|maca_private\.txt).{0,200}(tilelang|tvm)'
+    workarounds:
+      - Use one consistent dependency set; do not mix the maca.txt and maca_private.txt tilelang/TVM FFI pins.
+      - Prefer the dependency bundle from the exact release image or source branch.
+      - Rebuild from source only after resolving the conflicting pins.
+    provenance:
+      - source: 'vLLM-metax@2b99eff7:docs/release/0.26.0/en.md#5-known-issues'
+        source_sha256: '17577868e90f7620e254a8e98cabfb674b6381a8949c29efb03a2d54e4bc7686'
+        quote: 'maca.txt pins 0.1.9+maca / 0.1.3.dev11, while maca_private.txt pins 0.1.12+maca / 0.1.11+maca; use consistent versions'
+
+  - code: MXTR-FW-007
+    title: Kernel crash, illegal memory access or device-side failure
+    subsystem: runtime
+    severity: critical
+    confidence: medium
+    triggers:
+      - pattern: 'illegal memory access'
+      - pattern: 'device[- ]side assert'
+      - pattern: '(misaligned address|unspecified launch failure|out[- ]of[- ]bounds)'
+      - pattern: '(nan_count|inf_count)\s*=\s*[1-9]'
+      - pattern: '(found|detected)\s+(a\s+)?(nan|inf)\b|contains?\s+(a\s+)?(nan|inf)\b'
+    workarounds:
+      - Enable framework kernel API logging with crash-safe dumps before execution; the SGLang recipe uses SGLANG_KERNEL_API_LOGLEVEL=10 and SGLANG_KERNEL_API_DUMP_DIR.
+      - Note that tensor dumps are skipped during graph capture; reproduce eagerly when input dumps are required.
+      - Inspect shapes, dtypes, strides, index bounds and NaN/Inf statistics at the failing call boundary.
+      - Reproduce with the smallest batch and the validated kernel/backend configuration.
+    provenance:
+      - source: 'sglang@1c1ca8ba:.agents/skills/debug-cuda-crash/SKILL.md'
+        source_sha256: '748f8a4449b43db6036f485195ec35be6ebf8aaa97382648fd1fc352e0e66f9c'
+        quote: 'At level 10, SGLang saves the inputs before execution.'
+      - source: 'mcoplib@39511c53:docs/mcoplib算子说明书.md'
+        source_sha256: 'f9ed15b7cd7a6a7ed6ff570822acdfc179fd696ad26433967e7788da88059b39'
+        quote: 'perm_space 和 temp_space 必须预先分配且大小足够，否则会导致非法内存访问（ATU Fault）'
+
+  - code: MXTR-FW-008
+    title: CI regression signature requires bisection
+    subsystem: ci
+    severity: medium
+    confidence: medium
+    triggers:
+      - pattern: 'FAILED\s+\S+\.py::\S+'
+      - pattern: 'logprobs? mismatch'
+      - pattern: '(scheduled|ci).{0,120}(regression|bisect)'
+    workarounds:
+      - Extract the exact assertion, affected test and numeric tolerance before changing code.
+      - Identify the last passing and first failing scheduled run, then list commits in that window.
+      - Check whether all failures map to one runner or GPU type before calling it a code regression.
+      - Reproduce the exact failure configuration on a remote host when needed.
+    provenance:
+      - source: 'sglang@1c1ca8ba:.agents/skills/sglang-bisect-ci-regression/SKILL.md'
+        source_sha256: '8807e22391ab80ca9f9720d88caec205a501a011c08746b8adfa952b7a47699a'
+        quote: 'Find the boundary between passing and failing runs.'
+
+  - code: MXTR-FW-009
+    title: MRV2 DP + MTP graph hang
+    subsystem: vllm_metax
+    severity: high
+    confidence: medium
+    conditions:
+      vllm_metax: '>=0.29.0'
+    triggers:
+      - pattern: '(MRV2|DP).{0,160}MTP.{0,160}(graph).{0,80}(hang|stuck|timeout)'
+      - pattern: '(graph).{0,80}(hang|stuck|timeout).{0,160}(MRV2|MTP)'
+    workarounds:
+      - Use the release-provided MRV2 DP + MTP graph workaround instead of changing unrelated graph settings.
+      - Confirm the failure on the exact release line before disabling graph capture globally.
+      - Collect per-rank logs around the hang as for any collective stall.
+    provenance:
+      - source: 'vLLM-metax@2b99eff7:docs/release/0.29.0/en.md#1-main-changes'
+        source_sha256: '05422b440a3e2e8a2d80cd38c4fbd080b9f3c4d96cf5872b9615ef4bfa267e94'
+        quote: 'add workarounds for MRV2 DP + MTP graph hangs'
+
+  - code: MXTR-LIMIT-001
+    title: mcTlass SmId and device_breakpoint are non-functional stubs
+    subsystem: mctlass
+    severity: medium
+    confidence: high
+    triggers:
+      - pattern: 'arch\.h L60 this function cannot working correctly now'
+      - pattern: 'arch\.h L97 this function cannot working correctly now'
+      - pattern: 'SmId\(\).{0,120}cannot working correctly'
+      - pattern: 'device_breakpoint\(\).{0,120}cannot working correctly'
+    workarounds:
+      - Do not use mcTlass SmId() for SM localization or device_breakpoint() for breakpoints on MACA.
+      - Use mx-smi, cycle-trace or other supported platform mechanisms to identify device/SM context.
+      - Record the limitation instead of treating the printf stub as a valid result.
+    provenance:
+      - source: 'mcTlass@3d125cdd:include/mctlass/arch/arch.h'
+        source_sha256: '220ddc6da0c039883cfa10096e3069e8d76fcd1e7615b74f34cafe75e4ef7161'
+        quote: 'arch.h L60 this function cannot working correctly now.'

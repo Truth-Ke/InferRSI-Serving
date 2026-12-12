@@ -1,0 +1,189 @@
+{
+  "schema": "metax-sim-stack-source/1",
+  "stack": "vllm-metax",
+  "vendor": "MetaX",
+  "repository": "MetaX-MACA/vLLM-metax",
+  "revision": "2b99eff74caa80616ad5b9afd20502b34b194ed1",
+  "branch": "master",
+  "description": "Version-conditioned vLLM-MetaX stack rows. Every release row is copied from the pinned release notes; a missing row is N/A, never inferred from another release.",
+  "releases": [
+    {
+      "release_line": "vLLM-metax-0.24.0",
+      "stack_version": "0.24.0",
+      "maca_series": "3.8.2.x",
+      "torch_series": "2.10",
+      "mcoplib": "0.4.9",
+      "evidence": {
+        "repository": "MetaX-MACA/vLLM-metax",
+        "revision": "2b99eff74caa80616ad5b9afd20502b34b194ed1",
+        "relative_path": "docs/release/0.24.0/en.md",
+        "source_sha256": "ab50c0576e9b34ce900497162ca6e28fae8685a32b4d082958d283a6b8eb8b3d"
+      }
+    },
+    {
+      "release_line": "vLLM-metax-0.25.0",
+      "stack_version": "0.25.0",
+      "maca_series": "3.8.2.x",
+      "torch_series": "2.10",
+      "mcoplib": "0.4.10",
+      "evidence": {
+        "repository": "MetaX-MACA/vLLM-metax",
+        "revision": "2b99eff74caa80616ad5b9afd20502b34b194ed1",
+        "relative_path": "docs/release/0.25.0/en.md",
+        "source_sha256": "22a4328208683b57ec7878fe3d425a68addf63c83800e3f3475aa281c35f69f1"
+      }
+    },
+    {
+      "release_line": "vLLM-metax-0.26.0",
+      "stack_version": "0.26.0",
+      "maca_series": "3.8.2.x",
+      "torch_series": "2.10",
+      "mcoplib": "0.4.11",
+      "evidence": {
+        "repository": "MetaX-MACA/vLLM-metax",
+        "revision": "2b99eff74caa80616ad5b9afd20502b34b194ed1",
+        "relative_path": "docs/release/0.26.0/en.md",
+        "source_sha256": "17577868e90f7620e254a8e98cabfb674b6381a8949c29efb03a2d54e4bc7686"
+      }
+    },
+    {
+      "release_line": "vLLM-metax-0.27.0",
+      "stack_version": "0.27.0",
+      "maca_series": "3.8.2.x",
+      "torch_series": "2.10",
+      "mcoplib": "0.4.12",
+      "evidence": {
+        "repository": "MetaX-MACA/vLLM-metax",
+        "revision": "2b99eff74caa80616ad5b9afd20502b34b194ed1",
+        "relative_path": "docs/release/0.27.0/en.md",
+        "source_sha256": "b9b8aef80e94cd254fa2e755d4c27d37b732b96ffcd357a4a071264c7f387265"
+      }
+    },
+    {
+      "release_line": "vLLM-metax-0.28.0",
+      "stack_version": "0.28.0",
+      "maca_series": "3.8.2.x",
+      "torch_series": "2.10",
+      "mcoplib": "0.4.13",
+      "evidence": {
+        "repository": "MetaX-MACA/vLLM-metax",
+        "revision": "2b99eff74caa80616ad5b9afd20502b34b194ed1",
+        "relative_path": "docs/release/0.28.0/en.md",
+        "source_sha256": "5885a82299335c9f2d08087b180071a1892a061346992e280c12057e7bc90cad"
+      }
+    },
+    {
+      "release_line": "vLLM-metax-0.29.0_rel3.9.0",
+      "stack_version": "0.29.0",
+      "maca_series": "3.9.0.x",
+      "torch_series": "2.10.0+metax3.9.0.8",
+      "mcoplib": "0.4.14+gf3794c4.maca3.9.0.31.torch2.10",
+      "deep_ep": "1.0.0+metax3.9.0.11torch2.10",
+      "deep_gemm": "0.4.0+maca3.9.2.3",
+      "tilelang": "0.1.12+maca",
+      "evidence": {
+        "repository": "MetaX-MACA/vLLM-metax",
+        "revision": "2b99eff74caa80616ad5b9afd20502b34b194ed1",
+        "relative_path": "docs/release/0.29.0/en.md",
+        "source_sha256": "05422b440a3e2e8a2d80cd38c4fbd080b9f3c4d96cf5872b9615ef4bfa267e94"
+      }
+    }
+  ],
+  "feature_mechanisms": [
+    {
+      "id": "deepseek_v4_dspark_mla_mtp",
+      "releases": ["0.29.0"],
+      "mechanism": "DeepSeek-V4/DSpark MLA, MTP, indexer and QuantFP8 paths are updated for the v0.29 model interfaces.",
+      "effect": "capability and shape condition; TP must divide the checkpoint o_groups. No timing multiplier is implied.",
+      "evidence": {
+        "repository": "MetaX-MACA/vLLM-metax",
+        "revision": "2b99eff74caa80616ad5b9afd20502b34b194ed1",
+        "relative_path": "docs/release/0.29.0/en.md",
+        "source_sha256": "05422b440a3e2e8a2d80cd38c4fbd080b9f3c4d96cf5872b9615ef4bfa267e94",
+        "section": "3. Model updates and quantization"
+      }
+    },
+    {
+      "id": "mctlass_moe_filter_expert",
+      "releases": ["0.29.0"],
+      "mechanism": "The MCTlass MoE GEMM path adds filter_expert support.",
+      "effect": "declared MoE execution capability; no timing multiplier is implied.",
+      "evidence": {
+        "repository": "MetaX-MACA/vLLM-metax",
+        "revision": "2b99eff74caa80616ad5b9afd20502b34b194ed1",
+        "relative_path": "docs/release/0.29.0/en.md",
+        "source_sha256": "05422b440a3e2e8a2d80cd38c4fbd080b9f3c4d96cf5872b9615ef4bfa267e94",
+        "section": "1. Main changes"
+      }
+    },
+    {
+      "id": "cudagraph_memory_estimation_default_off",
+      "releases": ["0.29.0"],
+      "mechanism": "CUDA-graph memory estimation is disabled by default on MetaX.",
+      "effect": "changes the memory-estimate baseline; comparisons against earlier releases must record this configuration.",
+      "evidence": {
+        "repository": "MetaX-MACA/vLLM-metax",
+        "revision": "2b99eff74caa80616ad5b9afd20502b34b194ed1",
+        "relative_path": "docs/release/0.29.0/en.md",
+        "source_sha256": "05422b440a3e2e8a2d80cd38c4fbd080b9f3c4d96cf5872b9615ef4bfa267e94",
+        "section": "1. Main changes"
+      }
+    },
+    {
+      "id": "flash_attention_fp8_kv_unavailable",
+      "releases": ["0.29.0"],
+      "mechanism": "MACA exposes FA2 only; upstream paths that require FA3 FP8 KV cache remain unavailable.",
+      "effect": "capability gate: an FA3-only FP8 KV path must raise an unmodeled/unsupported gap, never be priced.",
+      "evidence": {
+        "repository": "MetaX-MACA/vLLM-metax",
+        "revision": "2b99eff74caa80616ad5b9afd20502b34b194ed1",
+        "relative_path": "docs/release/0.29.0/en.md",
+        "source_sha256": "05422b440a3e2e8a2d80cd38c4fbd080b9f3c4d96cf5872b9615ef4bfa267e94",
+        "section": "5. Known issues"
+      }
+    },
+    {
+      "id": "hunyuan_transformers_requires_enforce_eager",
+      "releases": ["0.29.0"],
+      "mechanism": "The Hunyuan Transformers backend can fail CUDA-graph capture; use --enforce-eager until the MACA-side fix is available.",
+      "effect": "declared execution-mode constraint, not a timing value.",
+      "evidence": {
+        "repository": "MetaX-MACA/vLLM-metax",
+        "revision": "2b99eff74caa80616ad5b9afd20502b34b194ed1",
+        "relative_path": "docs/release/0.29.0/en.md",
+        "source_sha256": "05422b440a3e2e8a2d80cd38c4fbd080b9f3c4d96cf5872b9615ef4bfa267e94",
+        "section": "5. Known issues"
+      }
+    },
+    {
+      "id": "lora_moe_max_lora_rank_128",
+      "releases": ["0.29.0"],
+      "mechanism": "LoRA MoE small-batch runs can raise an XNACK/ATU fault during capture; --max-lora-rank 128 is the documented workaround.",
+      "effect": "declared workaround and accuracy-regression caveat; no timing multiplier is implied.",
+      "evidence": {
+        "repository": "MetaX-MACA/vLLM-metax",
+        "revision": "2b99eff74caa80616ad5b9afd20502b34b194ed1",
+        "relative_path": "docs/release/0.29.0/en.md",
+        "source_sha256": "05422b440a3e2e8a2d80cd38c4fbd080b9f3c4d96cf5872b9615ef4bfa267e94",
+        "section": "5. Known issues"
+      }
+    },
+    {
+      "id": "mla_mtp_w4a8_warmup_atu_fault",
+      "releases": ["0.29.0"],
+      "mechanism": "Some DeepSeek-R1 W4A8 MLA+MTP configurations fail during warmup decode with an ATU fault.",
+      "effect": "excluded from the v0.29.0 support baseline until resolved; do not price as supported.",
+      "evidence": {
+        "repository": "MetaX-MACA/vLLM-metax",
+        "revision": "2b99eff74caa80616ad5b9afd20502b34b194ed1",
+        "relative_path": "docs/release/0.29.0/en.md",
+        "source_sha256": "05422b440a3e2e8a2d80cd38c4fbd080b9f3c4d96cf5872b9615ef4bfa267e94",
+        "section": "5. Known issues"
+      }
+    }
+  ],
+  "gaps": [
+    "Rows exist only for the pinned v0.24.0-v0.29.0 release notes. A requested stack version without a matching row is N/A, not a nearby release.",
+    "Rows declare version-conditioned capability/known-issue mechanisms. They do not contain measured timings and must never be used as latency multipliers."
+  ]
+}

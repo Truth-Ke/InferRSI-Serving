@@ -1,0 +1,139 @@
+# MetaX MACA runtime / MCCL triage table.
+# Stable codes are MXTR-<SUBSYSTEM>-NNN. Never renumber a shipped code; append
+# a new code instead. Signatures, workarounds and provenance are data only.
+# source_sha256 is the SHA-256 of the evidence fixture named by the source locator.
+schema: metax-debug-triage-table/1
+domain: maca_runtime
+revision: 1
+entries:
+  - code: MXTR-RT-001
+    title: MACA minimum compatibility version mismatch
+    subsystem: maca_sdk
+    severity: high
+    confidence: high
+    triggers:
+      - pattern: 'MACA minimum compatibility version mismatch'
+        description: Build-time or runtime check rejected the installed MACA SDK.
+      - pattern: 'minimum required.*MACA|MACA.*minimum required'
+        description: Version floor reported by the mcoplib compatibility check.
+    workarounds:
+      - Install a MACA SDK at or above the minimum required by the installed mcoplib; compare major.minor.patch only.
+      - For diagnosis only, the mcoplib README describes bypassing the floor by editing mcoplib/version Min_Compatibility_Maca_Version or /opt/maca/Version.txt; this is not guaranteed to work.
+      - Record MACA SDK, build suffix and mcoplib versions before changing the environment.
+    provenance:
+      - source: 'mcoplib@39511c53:README.md#QA'
+        source_sha256: '965b0baed65ec1c5538baa2faf900aef95bf0130132bac1f6db3651497a25dca'
+        quote: 'ERROR: MACA minimum compatibility version mismatch, aborting'
+      - source: 'mcoplib@39511c53:CLAUDE.md#common-gotchas'
+        source_sha256: '339a6f6aa7aa236f435a0cc9ce69c4fd7808b1fcea8e14c5e9b8f64fb701f3a8'
+      - source: 'mcoplib@39511c53:setup.py'
+        source_sha256: '537a5143650c27ae1f24c74ab30eb90e29a391343c41c56d63ff3724d913d1fe'
+    notes: Build-time and runtime checks share the same root cause but fail at different stages.
+
+  - code: MXTR-RT-002
+    title: cmake_maca is not on PATH
+    subsystem: maca_toolchain
+    severity: medium
+    confidence: high
+    triggers:
+      - pattern: 'cmake_maca: (No such file or directory|command not found)'
+      - pattern: "FileNotFoundError.*'cmake_maca'"
+    workarounds:
+      - Source mcoplib env.sh (CI) or env_local.sh (local container) before configuring or building.
+      - Verify MACA_PATH and that the MACA toolchain bin directory is on PATH.
+    provenance:
+      - source: 'mcoplib@39511c53:README.md#QA'
+        source_sha256: '965b0baed65ec1c5538baa2faf900aef95bf0130132bac1f6db3651497a25dca'
+      - source: 'mcoplib@39511c53:CLAUDE.md#common-gotchas'
+        source_sha256: '339a6f6aa7aa236f435a0cc9ce69c4fd7808b1fcea8e14c5e9b8f64fb701f3a8'
+
+  - code: MXTR-RT-003
+    title: libssl.so.1.1 missing while loading cmake
+    subsystem: maca_toolchain
+    severity: medium
+    confidence: high
+    triggers:
+      - pattern: 'libssl\.so\.1\.1.*cannot open shared object file'
+      - pattern: 'cmake error while loading shared libraries.*libssl'
+    workarounds:
+      - Use a cmake build compatible with the image OpenSSL; the mcoplib QA documents cmake 3.26.3 for its reference images.
+      - Prefer building inside the matching MACA/vLLM/SGLang release image.
+    provenance:
+      - source: 'mcoplib@39511c53:README.md#QA'
+        source_sha256: '965b0baed65ec1c5538baa2faf900aef95bf0130132bac1f6db3651497a25dca'
+      - source: 'mcoplib@39511c53:CLAUDE.md#common-gotchas'
+        source_sha256: '339a6f6aa7aa236f435a0cc9ce69c4fd7808b1fcea8e14c5e9b8f64fb701f3a8'
+
+  - code: MXTR-RT-004
+    title: MACA version cannot be detected during build
+    subsystem: maca_sdk
+    severity: medium
+    confidence: high
+    triggers:
+      - pattern: 'Cannot detect MACA version'
+      - pattern: 'MACA_PATH=.*minimum required'
+    workarounds:
+      - Export MACA_PATH and ensure Version.txt exists at its root.
+      - Confirm the build used the same SDK root as the runtime environment.
+    provenance:
+      - source: 'mcoplib@39511c53:setup.py'
+        source_sha256: '537a5143650c27ae1f24c74ab30eb90e29a391343c41c56d63ff3724d913d1fe'
+      - source: 'mcoplib@39511c53:CLAUDE.md#build--install'
+        source_sha256: '339a6f6aa7aa236f435a0cc9ce69c4fd7808b1fcea8e14c5e9b8f64fb701f3a8'
+
+  - code: MXTR-MCCL-001
+    title: Collective timeout or watchdog-reported distributed hang
+    subsystem: mccl
+    severity: high
+    confidence: high
+    triggers:
+      - pattern: 'Watchdog caught collective operation timeout'
+      - pattern: '(scheduler|worker|engine|server)?\s*watchdog (timeout|timed out|triggered|fired)(?!\s*[:=])'
+      - pattern: 'collective operation (timeout|timed out)'
+      - pattern: 'watchdog_timeout\s*=\s*\d+.{0,120}(triggered|fired|exceeded|timeout after|killed)'
+    workarounds:
+      - Dump Python stacks from every rank (for example with py-spy) and identify the last collective entered.
+      - Enable collective debug logging supported by the installed stack; the upstream recipe uses NCCL_DEBUG=INFO with NCCL_DEBUG_SUBSYS=COLL, so map it to the MCCL equivalent for this release.
+      - Compare per-rank event logs and the tensor shapes or participants passed to the first diverging collective.
+      - Check whether one rank crashed or ran out of memory while the others waited.
+    provenance:
+      - source: 'sglang@1c1ca8ba:.agents/skills/debug-distributed-hang/SKILL.md'
+        source_sha256: 'b2287588e589b9c698392d89e2ebc2c6d88228d62639946cbc39c3f77dfb78c1'
+        quote: 'Scheduler watchdog timeout (self.watchdog_timeout=300, self.soft=False)'
+      - source: 'vLLM-metax@2b99eff7:docs/release/0.27.0/en.md#1-main-changes'
+        source_sha256: 'b9b8aef80e94cd254fa2e755d4c27d37b732b96ffcd357a4a071264c7f387265'
+        quote: 'fix MCCL all-gather hangs'
+
+  - code: MXTR-MCCL-002
+    title: Collective size mismatch or rank divergence
+    subsystem: mccl
+    severity: high
+    confidence: medium
+    triggers:
+      - pattern: '(allgather|all_gather|allreduce|all_reduce|broadcast|barrier).{0,120}(size mismatch|mismatched size|different size|shape mismatch)'
+      - pattern: '(size mismatch|mismatched size|different size|shape mismatch).{0,120}(allgather|all_gather|allreduce|all_reduce|broadcast|barrier)'
+      - pattern: 'one rank.{0,120}(another rank|other ranks).{0,120}collective'
+    workarounds:
+      - Diff per-rank event logs; the first differing event marks the divergence point.
+      - Compare collective call sites and tensor shapes across ranks.
+      - Check for rank-dependent branches, early exits or cascading non-determinism before the collective.
+    provenance:
+      - source: 'sglang@1c1ca8ba:.agents/skills/debug-distributed-hang/SKILL.md'
+        source_sha256: 'b2287588e589b9c698392d89e2ebc2c6d88228d62639946cbc39c3f77dfb78c1'
+
+  - code: MXTR-MCCL-003
+    title: Collective kernel is stuck in a GPU coredump
+    subsystem: mccl
+    severity: high
+    confidence: medium
+    triggers:
+      - pattern: 'ncclDevKernel'
+      - pattern: 'mcclDevKernel'
+    workarounds:
+      - Open the coredump with the platform debugger and note the stuck collective kernel.
+      - Correlate the kernel with the last collective recorded in each rank log.
+      - Trigger a user-requested coredump while the process is still hung so the kernel state is preserved.
+    provenance:
+      - source: 'sglang@1c1ca8ba:.agents/skills/debug-distributed-hang/SKILL.md'
+        source_sha256: 'b2287588e589b9c698392d89e2ebc2c6d88228d62639946cbc39c3f77dfb78c1'
+        quote: 'Current focus ... ncclDevKernel_AllGather_RING_LL'

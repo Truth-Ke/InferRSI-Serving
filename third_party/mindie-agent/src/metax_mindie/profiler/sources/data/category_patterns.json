@@ -1,0 +1,23 @@
+{
+  "schema_name": "metax-trace-category-patterns/1",
+  "schema_version": 1,
+  "provenance": {
+    "source": "MetaX trace-category analysis patterns (distilled)",
+    "note": "Ordered regex table. Categories, regexes and accounting blocks are data; extend this file for a new stack or kernel family."
+  },
+  "patterns": [
+    {"category": "comm_allreduce", "regex": "all[_-]?reduce|allreduce|cross_device_reduce", "block": "Comm"},
+    {"category": "comm_allgather", "regex": "all[_-]?gather|allgather", "block": "Comm"},
+    {"category": "comm_reducescatter", "regex": "reduce[_-]?scatter|reducescatter", "block": "Comm"},
+    {"category": "comm_a2a", "regex": "all[_-]?to[_-]?all|alltoall|\\ba2a\\b|dispatch|(?<!splitkv_)combine", "block": "Comm"},
+    {"category": "compute_moe", "regex": "moe|expert|grouped[_-]?gemm|fused[_-]?expert|router|topk|_reduce_grouped|routing", "block": "MoE"},
+    {"category": "compute_attention_mla", "regex": "mla|multi.?latent|flashmla|flash[_-]?mla", "block": "Attention"},
+    {"category": "compute_norm", "regex": "rms[_-]?norm|layer[_-]?norm|\\bnorm\\b|rmsnorm", "block": "Norm"},
+    {"category": "compute_attention", "regex": "attn|attention|flash|fmha|paged|softmax|_fwd_kernel|rope|rotary|_fwd_grouped_kernel|kv_splits", "block": "Attention"},
+    {"category": "compute_activation", "regex": "silu|gelu|swiglu|geglu|act_and_mul|activation", "block": "Activation"},
+    {"category": "compute_quant", "regex": "quant|dequant|cast_to_fp8|cast_to_int8", "block": "Quant"},
+    {"category": "compute_gemm", "regex": "gemm|gemv|matmul|\\bmm\\b|addmm|linear|tinygemm|_matmul|mcblas|mctlass", "block": "GEMM"},
+    {"category": "compute_elementwise", "regex": "elementwise|\\badd\\b|\\bmul\\b|cast|direct_copy", "block": "Elementwise"},
+    {"category": "memory_ops", "regex": "memcpy|memset|\\bcopy_\\b|store_kvcache|gather_kernel|indexSelect|_small_copy", "block": "Copy_Layout"}
+  ]
+}

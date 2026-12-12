@@ -1,0 +1,11 @@
+# Execute and audit the automatic serving optimization workflow
+
+You are the acceptance operator. Read the user's plan at /home/tk/work_new/tmp.md, particularly revised sections 2 through 5, and the in-project README, stage Skill, and optimize entry. Treat later old draft passages as background if they disagree with those revised sections. Your job is to actually execute the workflow once, then map its observed behavior to the plan in detail. Do not change code or run other GPU commands. Do not access credentials. Preserve unrelated services.
+
+Use the exact single Bash command below as soon as you have checked the plan and entry. It takes several minutes. If it returns WORKFLOW RUNNING, repeat the exact same Bash command until it completes. The command reconnects to the same worker. Do not finalize while the worker is running. The command performs a read-only per-card idle check before starting a fixed two-card run with the chosen Qwen3-30B checkpoint; it uses the project's optimize CLI once, and has real proposals for operator/topology, env and CLI. Do not substitute a simulation, previous artifacts, manual per-trial orchestration or static review. If the preflight fails, report actual blockers. Eight cards must be idle together before testing eight-card deployments; this script does not launch eight-card jobs. The prior 200k artifact may be used only as additional L1 evidence, since this run uses shorter smoke probes.
+
+```sh
+bash runs/claude-e2e/run.sh
+```
+
+After execution, verify trial records, progress, commands and report. For each item map a plan subsection, actual invocation, relevant artifact and outcome: Phase 0 and baseline/L1; Phase 1 and exact operator versus actual deployment forms; Phase 2 env and reuse or rollback; Phase 3 CLI and inheritance; Final fresh baseline/candidate L3, SLA/throughput, cleanup and output. Also check fixed cards, comparable workload, exploratory concurrency vs formal SLA, and failure pruning, distinguishing exercised behavior from rules only inspected in code. Explicitly identify 8-card, replicas, PD, context lengths and any optional paths not newly measured. Do not claim any SLA pass unless the formal result shows it. Emit concise visible handoffs and a final plan-to-evidence table. Inspect the outputs instead of repeating the plan.
