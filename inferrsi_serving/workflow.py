@@ -5,12 +5,13 @@ import re
 import shlex
 import signal
 import subprocess
+import urllib.request
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 from ._commands import probe_command
 from ._metax_demo import (
-    assert_port_free, parse_gpu_ids, require_service, resolve_sglang_source,
+    _OPENER, assert_port_free, parse_gpu_ids, require_service, resolve_sglang_source,
     start_service, stop_service, verify_target_python, wait_ready,
 )
 from ._records import atomic_write_json
@@ -176,6 +177,20 @@ def prepare_deployment(task, candidate, output, *, profile_flags=None):
     return base, processes, entry
 
 
+def flush_worker_caches(processes, flushed):
+    """Separate L1 prefix state from timing without clearing the benchmark warmup."""
+    for service in processes:
+        if service["name"] == "router":
+            continue
+        url = f"http://127.0.0.1:{service['port']}/flush_cache?timeout=30"
+        request = urllib.request.Request(url, method="POST")
+        try:
+            with _OPENER.open(request, timeout=40) as response:
+                flushed[service["name"]] = response.status
+        except OSError as exc:
+            raise RuntimeError(f"{service['name']} /flush_cache failed before timing: {exc}") from exc
+
+
 def run_trial(task, candidate, scenarios, output: Path):
     baseline = "baseline_id" in task and candidate.get("id") == task["baseline_id"]
     scenarios = with_functional_checks(task, scenarios, baseline=baseline)
@@ -190,6 +205,7 @@ def run_trial(task, candidate, scenarios, output: Path):
     output = output.resolve()
     base, processes, entry = prepare_deployment(task, candidate, output)
     rows = []
+    flushed = {}
     cleanup = {}
     failure = None
     old_handler = signal.signal(signal.SIGTERM, _interrupt)
@@ -201,6 +217,9 @@ def run_trial(task, candidate, scenarios, output: Path):
                     for row in rows
                 ):
                     break
+                if (scenario["level"] != "L1" and rows and rows[-1]["level"] == "L1"
+                        and task.get("flush_after_l1", bool(task.get("verification_checks")))):
+                    flush_worker_caches(processes, flushed)
                 path = output / f"benchmark-{index}.jsonl"
                 argv = benchmark_command(task["python"], task["model"], entry, scenario, path)
                 row = {
@@ -228,7 +247,7 @@ def run_trial(task, candidate, scenarios, output: Path):
         signal.signal(signal.SIGTERM, old_handler)
         cleaned = all(item["status"] == "completed" for item in cleanup.values())
         result = {"task": task, "candidate": candidate.get("id"), "rows": rows, "cleanup": cleanup,
-                  "cleanup_ok": cleaned, "failure": failure}
+                  "cleanup_ok": cleaned, "failure": failure, "flushed_after_l1": flushed}
         result["startup_evidence"] = {
             service["name"]: startup_evidence(output / (service["name"] + ".log"))
             for service in processes if service["name"] != "router"

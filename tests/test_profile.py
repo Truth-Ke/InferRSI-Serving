@@ -12,7 +12,7 @@ from inferrsi_serving.eager.scripts.parse_trace import activity_stats, phase_of
 from inferrsi_serving.eager.scripts.make_report import check_attribution
 from inferrsi_serving._metax_demo import wait_ready
 from inferrsi_serving.profile import eager_args, parse_capture
-from inferrsi_serving.eager.scripts.scan_env_gates import patterns_for
+from inferrsi_serving.eager.scripts.scan_env_gates import discover_readers, patterns_for, symbol_pattern
 
 
 class ProfileTests(unittest.TestCase):
@@ -83,6 +83,22 @@ class ProfileTests(unittest.TestCase):
             results = json.loads((root / "env_gates.json").read_text())
             self.assertEqual({k: [h["line"] for h in v["hits"]] for k, v in results.items()},
                              {"A": [2], "B": [3], "symbol:get_bool_env_var": [1]})
+
+    def test_discovery_links_real_stack_and_production_sources(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)/"sglang"
+            root.mkdir()
+            (root/"ops.py").write_text("if envs.MX_FAST.get(): pass")
+            (root/"other.py").write_text("envs.UNRELATED.get()")
+            production = root/"graph.py"
+            production.write_text('flag = getenv(\n "VENDOR_GRAPH")\nother = "NOT_AN_ENV"')
+            inv = root/"inv.json"
+            inv.write_text(json.dumps([{"id": 1, "stack": "sglang/ops.py(33): f <- missing.py:2:x"}]))
+            result = discover_readers([inv], [root], [production])
+            self.assertEqual(set(result["leads"]), {"MX_FAST", "VENDOR_GRAPH"})
+            self.assertEqual(result["missing"], ["missing.py"])
+            self.assertTrue(symbol_pattern("_glue").search("self._glue.run(batch)"))
+            self.assertFalse(symbol_pattern("_glue").search("self._glue_disabled"))
 
     def test_scan_multiline_string_reader(self):
         self.assertTrue(any(p.search('    "SGLANG_FLAG", "false"') for p in patterns_for("SGLANG_FLAG")))

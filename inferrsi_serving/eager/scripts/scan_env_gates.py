@@ -19,6 +19,7 @@ import collections
 import json
 import os
 import re
+from pathlib import Path
 
 SKIP_DIRS = {".git", "__pycache__", "build", "dist", ".mypy_cache", ".pytest_cache"}
 
@@ -35,7 +36,51 @@ def patterns_for(var: str):
 
 
 def symbol_pattern(symbol: str):
-    return re.compile(rf"\b{re.escape(symbol)}\s*\(")
+    # Follow a cached value or decorator through references, not only calls.
+    return re.compile(rf"\b{re.escape(symbol)}\b")
+
+
+def discover_readers(inventories, roots, includes):
+    """Find leads in files on observed stacks and explicit production paths."""
+    sites = set()
+    files = {Path(p).resolve() for p in includes}
+    missing = set()
+    for inventory in inventories:
+        for row in json.loads(Path(inventory).read_text()):
+            for key in ("code_leaf", "code_layer", "code_model", "stack"):
+                for frame in row.get(key, "").split(" <- "):
+                    match = re.match(r"(.+?\.py)(?:\(|:)", frame)
+                    if match:
+                        sites.add(match[1])
+    for name in sites:
+        for root in roots:
+            base = Path(root).resolve()
+            rel = Path(name)
+            if rel.parts[0] == base.name:
+                rel = Path(*rel.parts[1:])
+            path = (base / rel).resolve()
+            if path.is_relative_to(base) and path.is_file():
+                files.add(path)
+                break
+        else:
+            missing.add(name)
+    readers = collections.defaultdict(list)
+    field = re.compile(r"\benvs\.([A-Z][A-Z0-9_]+)\b")
+    getter = re.compile(r"(?:\bgetenv|\bget_(?:bool|int|str|float)_env_var|\benviron(?:\.get)?)\s*[\[(]\s*$")
+    literal = re.compile(r"""["']([A-Z][A-Z0-9_]+)["']""")
+    for path in sorted(files):
+        previous = ""
+        for i, line in enumerate(path.read_text(errors="replace").splitlines(), 1):
+            if not line.strip() or line.lstrip().startswith(("#", "//")):
+                continue
+            names = set(field.findall(line))
+            for match in literal.finditer(line):
+                if getter.search(previous + " " + line[:match.start()]):
+                    names.add(match[1])
+            for name in names:
+                readers[name].append(f"{path}:{i}")
+            previous = line
+    return {"files": sorted(map(str, files)), "missing": sorted(missing), "leads": dict(sorted(readers.items()))}
 
 
 def scan(root: str, matchers, context: int):
@@ -43,7 +88,7 @@ def scan(root: str, matchers, context: int):
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
         for fn in filenames:
-            if not fn.endswith(".py"):
+            if not fn.endswith((".py", ".cpp", ".cc", ".cu", ".h", ".hpp", ".cuh")):
                 continue
             path = os.path.join(dirpath, fn)
             try:
@@ -95,14 +140,24 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--env-var", action="append", default=[])
     ap.add_argument("--symbol", action="append", default=[],
-                    help="also locate call sites of a function, e.g. the accessor a gate uses")
+                    help="follow symbol uses, including stored attributes and decorators")
+    ap.add_argument("--inventory", action="append", default=[], help="find leads on observed stacks")
+    ap.add_argument("--include-file", action="append", default=[], help="also inspect this production source")
     ap.add_argument("--source-root", action="append", required=True)
     ap.add_argument("--defaults-file", default=None)
     ap.add_argument("--context", type=int, default=2)
     ap.add_argument("--out", default="env_gates")
     args = ap.parse_args()
-    if not args.env_var and not args.symbol:
-        raise SystemExit("pass at least one --env-var or --symbol")
+    if args.inventory or args.include_file:
+        discovery = discover_readers(args.inventory, args.source_root, args.include_file)
+        os.makedirs(args.out, exist_ok=True)
+        Path(args.out, "env_leads.json").write_text(json.dumps(discovery, indent=1))
+        print(f"{len(discovery['files'])} source files, {len(discovery['missing'])} missing paths, "
+              f"{len(discovery['leads'])} potential settings. See {args.out}/env_leads.json")
+        if not args.env_var and not args.symbol:
+            return
+    elif not args.env_var and not args.symbol:
+        ap.error("pass --inventory, --include-file, --env-var or --symbol")
 
     # The installed source tree may be on shared storage. Read each file once.
     queries = {var: patterns_for(var) for var in args.env_var}

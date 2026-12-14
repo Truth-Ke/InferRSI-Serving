@@ -4,6 +4,16 @@ Give each Subagent its assigned inventory IDs and files, target source/version, 
 
 For each assigned (worker, row ID), return phase, rank, call site, current implementation, alternate or fused implementation, actual enabling predicates, applicable env and CLI including defaults, and evidence or the reason it is unresolved. Start from the CPU stack or launch frame and follow wrapper, registration, model branch, device dispatch and library calls. Search backwards from available alternatives and related commits. Use the bundled scan_env_gates.py with --source-root, --defaults-file and --env-var or --symbol, then inspect the actual source. Check literal readers and lower-level libraries, even when framework comments label the switch for another topology. A hit is a lead. A closed-source operator may be resolved to its highest visible wrapper with the kernel name retained.
 
+Discover candidates from the inventory and the selected production sources before narrowing the search. Repeat `--inventory`, `--source-root` and `--include-file` as needed. Choose production files from the active server's actual dispatch, including paths bypassed in eager mode.
+
+```sh
+python -m inferrsi_serving.eager.scripts.scan_env_gates --source-root "$package" --inventory "$worker/op_inventory.json" --include-file "$production_source" --out "$run/gates"
+```
+
+Use env_leads.json as file-level leads. A matching file can contain unreachable branches. Investigate missing files for hot paths in the installed dependencies. Search the full target tree for all readers of shortlisted names, including lower-level code outside the model directory. Trace the assigned value with `--symbol` for aliases, stored fields, decorators and calls. Check the actual value parser, fallback, dtype, shape, role and whether the path differs from the effective default.
+
+Example: an outer wrapper reads a setting to choose tile size and passes control into a launcher. A second reader in the launcher selects a different kernel implementation. Check both before rejecting the setting as tile-only. A warning that disables a feature for one algorithm can leave the ordinary path enabled. Confirm this from construction through the runtime predicate and fallback.
+
 Before dropping a candidate for lack of readers, scan the actual installed tree once for the shortlist, including settings from history. Pass each variable as another `--env-var`. Use the target host's Python:
 
 ```sh

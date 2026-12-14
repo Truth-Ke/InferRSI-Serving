@@ -1,5 +1,6 @@
 """Run the target SGLang client and normalize its result."""
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -66,6 +67,10 @@ def normalize(raw, scenario, sla):
     if any(raw.get("errors") or []):
         raise ValueError("benchmark reported per-request errors")
     result = {"completed": completed}
+    texts = raw.get("generated_texts")
+    if (scenario["level"] == "L1" and isinstance(texts, list) and len(texts) == requested
+            and all(isinstance(text, str) and text for text in texts)):
+        result["output_sha256"] = hashlib.sha256(json.dumps(texts).encode()).hexdigest()
     for key in ("input_lens", "output_lens"):
         lengths = raw.get(key)
         if lengths:

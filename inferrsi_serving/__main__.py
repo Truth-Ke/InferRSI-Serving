@@ -117,6 +117,26 @@ def environment_history(roots, model):
     return history
 
 
+def environment_summary(history):
+    """Count distinct measured worker overrides, excluding formal reruns."""
+    batches = {}
+    variables = set()
+    for trial in history:
+        if any(p["level"] == "L3" for p in trial["points"]):
+            continue
+        overrides = trial["overrides"]
+        key = json.dumps([trial["kind"], trial["gpus"], overrides], sort_keys=True)
+        batch = batches.setdefault(key, {"overrides": overrides, "trials": [], "l2_completed": False})
+        batch["trials"].append(trial["trial"])
+        batch["l2_completed"] |= not trial["failure"] and any(
+            p["level"] == "L2" and p["status"] == "ok" for p in trial["points"])
+        for changes in overrides.values():
+            variables.update(changes)
+    return {"variables": sorted(variables), "distinct_override_sets": len(batches),
+            "sets_with_l2": sum(item["l2_completed"] for item in batches.values()),
+            "sets": list(batches.values())}
+
+
 def triage(args):
     """Pass saved trial logs to the optional MindIE debugger."""
     logs = sorted(args.trial.glob("*.log"))
@@ -158,6 +178,7 @@ def main():
     history = commands.add_parser("env-history", help="read environment batches from previous runs")
     history.add_argument("--runs", type=Path, nargs="+", required=True)
     history.add_argument("--model", required=True)
+    history.add_argument("--summary", action="store_true", help="count distinct overrides and L2 coverage")
     debug = commands.add_parser("debug", help="triage recorded logs using MindIE Agent")
     debug.add_argument("--trial", type=Path, required=True)
     debug.add_argument("--mindie", default="metax-mindie")
@@ -182,6 +203,8 @@ def main():
             result = run_trial(task, read(args.candidate), scenarios, args.output)
         elif args.command == "env-history":
             result = environment_history(args.runs, args.model)
+            if args.summary:
+                result = environment_summary(result)
         elif args.command == "report":
             result = report(read(args.task), args.runs)
         elif args.command == "optimize":

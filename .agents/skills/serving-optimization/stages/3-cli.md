@@ -2,6 +2,8 @@
 
 After research and before the first launch, follow [both full review passes](review.md). Include all proposed and skipped settings, interactions with the selected env and workload comparability.
 
+Set a CLI goal against the binding metric before launch. Use the measured production load, active batch sizes, queue length, throughput and memory. If TPOT is the bottleneck with TTFT headroom, test a supported admission or scheduling limit at fixed client pressure when it can actually bind. Estimate a first server limit from active decode requests, output lengths and arrival rate. Check whether it reduces active batch size at the cost of queueing. If TTFT binds instead, prioritize prefill scheduling and queue delay. A client concurrency change is a separate load probe. A fusion flag alone cannot close an untested scheduling hypothesis. Record the trial choice or evidence for exclusion before measuring.
+
 Use target-version help and a measured workload bottleneck to choose a small change. Hold the comparison workload fixed. Research concurrency and retest when the change affects queue or memory behavior. Run L1 for settings that change supported requests. Use L2 at comparable points for ranking and stop steadily degrading directions.
 
 Example: short-test a chunk size supported by the selected model. If the results are close or cross the SLA boundary, add representative samples. If the remaining time is needed to verify the deployment, carry forward the last strong setting.

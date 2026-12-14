@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Render an experiment report from inventory / diff / env-gate artifacts.
 
-The output is a factual skeleton: tables are generated, the narrative sections
-are marked TODO so the author must state what was actually measured.
+Summarize observed links, device activity and available capture evidence.
 
 Example:
   python make_report.py --inventory out/op_inventory.json \
@@ -17,7 +16,9 @@ import argparse
 import collections
 import json
 import re
+import shlex
 import time
+from pathlib import Path
 
 
 def family(kernel: str) -> str:
@@ -95,10 +96,24 @@ def main():
            table(["phase", "inventory rows", "kernel calls"],
                  [[p, phases[p], sum(int(r["calls"]) for r in rows if r["phase"] == p)] for p in phases]),
            ""]
+    folder = Path(args.inventory).parent
+    links = collections.Counter()
+    for row in rows:
+        links.update(row.get("link_counts", {}))
+    if links:
+        md += [table(["CPU link", "kernel calls"], sorted(links.items())), ""]
+    stats = folder / "activity_stats.json"
+    if stats.is_file():
+        activity = json.loads(stats.read_text())
+        md += [table(["trace", "kernels", "copies", "memsets", "GPU busy us", "GPU summed us"],
+                     [[name, sum(info["kernel_sites"].values()), info["activities"].get("gpu_memcpy", 0),
+                       info["activities"].get("gpu_memset", 0),
+                       {gpu: spans["busy_us"] for gpu, spans in info["devices"].items()},
+                       {gpu: spans["sum_us"] for gpu, spans in info["devices"].items()}]
+                      for name, info in activity.items()]), ""]
     families = collections.Counter()
     for r in rows:
-        if r["cpu_op"] != "<unmatched>":
-            families[(r["phase"], family(r["gpu_kernel"]))] += int(r["calls"])
+        families[(r["phase"], family(r["gpu_kernel"]))] += int(r["calls"])
     md += ["Top kernel families by call count:", "",
            table(["phase", "kernel family", "calls"],
                  [[p, k, c] for (p, k), c in families.most_common(args.top)]), ""]
@@ -150,9 +165,22 @@ def main():
                              [[f"`{h['file']}:{h['line']}`", h["kind"], f"`{h['code'][:120]}`"]
                               for h in info["hits"][:40]]), ""]
 
-    md += ["## 6. Notes and limitations", "",
-           "TODO: state the exact model, SGLang/torch build, server command, capture flags, "
-           "and what was NOT verified at runtime.", ""]
+    md += ["## 6. Capture scope and limitations", ""]
+    root = folder.parent.parent
+    if folder.parent.name == "inventory" and (root / "capture.json").is_file():
+        capture = json.loads((root / "capture.json").read_text())
+        md += [f"Model `{capture.get('model')}`, mode `{capture.get('mode')}`, worker `{folder.name}`.",
+               f"Capture command `{shlex.join(capture.get('command', []))}`", ""]
+        if (root / "deployment.json").is_file():
+            deployment = json.loads((root / "deployment.json").read_text())
+            md += [f"SGLang source `{deployment.get('sglang_origin')}`", ""]
+            for service in deployment["services"]:
+                if service["name"] == folder.name:
+                    md += [f"Worker command `{shlex.join(service['argv'])}`", ""]
+    else:
+        md += ["Standalone inventory. Capture settings and software versions require separate evidence.", ""]
+    md += ["Consult the run's discovery record for software builds. A call site can be inferred without a CPU link. "
+           "Device activity can overlap. This inventory alone cannot verify graph replay, output parity or serving latency.", ""]
     with open(args.out, "w") as f:
         f.write("\n".join(md))
     print(f"wrote {args.out}")

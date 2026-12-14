@@ -148,3 +148,16 @@ bash scripts/test-phase2.sh review "$worker" "$worker/peer.json" "$worker/lead.j
 ```
 
 The script checks ID coverage separately in attribution, peer and lead files. Reviewers assess evidence, conflicts and independence. The check does not launch a deployment.
+
+### Evidence and measurement goals
+
+Set a goal for comparable L2 env batches from measured trial cost and available time. The staged Skill defaults to three when affordable and calls for additional research if the first shortlist is thin. Keep compatible changes together. Count attempts, usable measurements and adopted settings separately.
+
+```sh
+python -m inferrsi_serving.eager.scripts.scan_env_gates --source-root "$package" --inventory "$worker/op_inventory.json" --include-file "$production_source" --out "$run/gates"
+python -m inferrsi_serving env-history --runs "$run" --model "$model" --summary
+```
+
+The scan reports possible readers and missing source paths. Use `--env-var` and `--symbol` for target-wide checks including decorators and stored attributes. The summary counts distinct per-worker overrides by allocation and kind, excluding trials with L3 rows. It reports sets with at least one successful L2 point. Check the workload, parent, stage and overlap with baseline settings before counting comparable changes.
+
+If the task declares `verification_checks`, each trial transitioning from L1 to timing calls SGLang's `POST /flush_cache` once per worker before the first performance warmup. Other tasks retain their existing state by default. Set task `flush_after_l1` to a boolean to override this policy consistently. The trial records worker responses in `flushed_after_l1`. A failed flush stops that measurement. Recreate intentional warm prefixes separately. For L1 with complete generated texts, compare `output_sha256` across identical deterministic inputs as a quick regression check.

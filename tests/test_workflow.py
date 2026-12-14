@@ -29,6 +29,49 @@ class TrialTests(unittest.TestCase):
                 "communication_notices": ["Setup Custom allreduce failed"],
             })
 
+    def test_l1_fingerprint_compares_outputs_without_storing_text_in_summary(self):
+        check = scenario("probe", "L1")
+        def digest(text):
+            return normalize({"completed": 1, "generated_texts": [text]}, check, {})
+        self.assertNotEqual(digest("one"), digest("two"))
+        self.assertNotIn("output_sha256", digest(""))
+
+    def test_flush_each_worker_once_before_warmup(self):
+        task = {"model": "/m", "gpus": ["6", "7"], "python": "python",
+                "baseline_id": "base", "verification_checks": [scenario("long", "L1")]}
+        candidate = {"id": "base", "kind": "replicas",
+                     "workers": [{"port": 29101, "gpus": ["6"]}, {"port": 29102, "gpus": ["7"]}],
+                     "router": {"port": 29103, "argv": ["route"]}}
+        calls = []
+        def run(argv, **kwargs):
+            calls.append(argv[argv.index("--output-file") + 1].split("/")[-1])
+        with (tempfile.TemporaryDirectory() as tmp,
+              patch.object(workflow, "deployment", lambda *a: contextlib.nullcontext()),
+              patch.object(workflow, "verify_target_python", return_value="/sglang"),
+              patch.object(workflow.subprocess, "run", side_effect=run),
+              patch.object(workflow, "last_result", return_value={}),
+              patch.object(workflow, "normalize", return_value={}),
+              patch.object(workflow._OPENER, "open") as send):
+            send.return_value.__enter__.return_value.status = 200
+            def flush(req, timeout):
+                self.assertEqual(req.get_method(), "POST")
+                calls.append(req.full_url)
+                return send.return_value
+            send.side_effect = flush
+            points = [scenario("low", "L2"), scenario("high", "L2")]
+            result = workflow.run_trial(task, candidate, points, Path(tmp)/"cold")
+            self.assertEqual(calls, ["benchmark-0.jsonl", "http://127.0.0.1:29101/flush_cache?timeout=30",
+                                     "http://127.0.0.1:29102/flush_cache?timeout=30",
+                                     "benchmark-1.jsonl", "benchmark-2.jsonl"])
+            self.assertEqual(result["flushed_after_l1"], {"worker-0": 200, "worker-1": 200})
+            workflow.run_trial(dict(task, flush_after_l1=False), candidate, points, Path(tmp)/"warm")
+            self.assertEqual(send.call_count, 2)
+            calls.clear()
+            send.side_effect = OSError("cache busy")
+            failed = workflow.run_trial(task, candidate, points, Path(tmp)/"failed")
+            self.assertIn("worker-0 /flush_cache failed", failed["failure"])
+            self.assertEqual(calls, ["benchmark-0.jsonl"])
+
     def test_required_l1_runs_first_and_failure_prevents_timing(self):
         task = {"python": "python", "model": "/model", "gpus": ["6"]}
         candidate = {"id": "candidate", "kind": "single", "workers": [{"gpus": ["6"], "port": 29162}]}

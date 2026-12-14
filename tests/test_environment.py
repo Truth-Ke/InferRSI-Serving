@@ -5,10 +5,23 @@ import sys
 import tempfile
 import unittest
 
+from inferrsi_serving.__main__ import environment_summary
 from inferrsi_serving.optimize import optimize
 
 
 class EnvironmentTests(unittest.TestCase):
+    def test_summary_distinguishes_attempts_from_l2_and_excludes_final(self):
+        first = {"trial": "first", "kind": "single", "gpus": ["0"], "overrides": {"worker-0": {"A": "1", "B": "1"}},
+                 "points": [], "failure": "startup"}
+        second = dict(first, trial="second", failure=None, overrides={"worker-0": {"C": "1"}},
+                      points=[{"level": "L2", "status": "ok"}])
+        final = dict(second, trial="final", points=[{"level": "L3", "status": "ok"}])
+        summary = environment_summary([first, second, dict(second, trial="repeat"), final])
+        self.assertEqual(summary["variables"], ["A", "B", "C"])
+        self.assertEqual(summary["distinct_override_sets"], 2)
+        self.assertEqual(summary["sets_with_l2"], 1)
+        self.assertEqual(summary["sets"][1]["trials"], ["second", "repeat"])
+
     def test_history_keeps_failed_batches_and_separates_models(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
