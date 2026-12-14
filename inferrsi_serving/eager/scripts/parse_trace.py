@@ -151,7 +151,7 @@ def norm_stack(stack: str) -> str:
     return _DYN_SUFFIX.sub("_#", stack)
 
 
-def phase_of(path: str, phase_map: dict[str, str]) -> str:
+def phase_of(path: str, phase_map: dict[str, str], events=()) -> str:
     name = os.path.basename(path).upper()
     for key, value in phase_map.items():
         if key.upper() in name:
@@ -160,7 +160,17 @@ def phase_of(path: str, phase_map: dict[str, str]) -> str:
         return "prefill"
     if "DECODE" in name:
         return "decode"
-    return "unknown"
+    # An explicit stop on a PD worker can flush a trace without a stage suffix.
+    stages = set()
+    for event in events:
+        if event.get("cat") != "python_function":
+            continue
+        frame = event.get("name", "")
+        if frame.endswith((": forward_extend", ": forward_prefill")):
+            stages.add("prefill")
+        elif frame.endswith(": forward_decode"):
+            stages.add("decode")
+    return stages.pop() if len(stages) == 1 else "unknown"
 
 
 def rank_of(path: str, tag: str = "TP") -> int:
@@ -248,7 +258,7 @@ def activity_stats(events):
 
 def analyze(path: str, args, resolver_cls=StackResolver):
     events = load_events(path)
-    phase = phase_of(path, args.phase_map)
+    phase = phase_of(path, args.phase_map, events)
     resolver = resolver_cls(events, args.drop_regex)
     cpu_events = sorted((e for e in events if e.get("cat") == "cpu_op"), key=lambda e: e["ts"])
     by_ext, rt_by_corr = build_links(events)

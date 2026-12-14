@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 from urllib.error import HTTPError
 from pathlib import Path
 
-from inferrsi_serving.eager.scripts.parse_trace import activity_stats
+from inferrsi_serving.eager.scripts.parse_trace import activity_stats, phase_of
 from inferrsi_serving.eager.scripts.make_report import check_attribution
 from inferrsi_serving._metax_demo import wait_ready
 from inferrsi_serving.profile import eager_args, parse_capture
@@ -14,6 +14,14 @@ from inferrsi_serving.eager.scripts.scan_env_gates import patterns_for
 
 
 class ProfileTests(unittest.TestCase):
+    def test_untagged_pd_trace_requires_unambiguous_stage(self):
+        path = "inventory-TP-0.trace.json.gz"
+        frames = [{"cat": "python_function", "name": "attention.py(1320): forward_extend"}]
+        self.assertEqual(phase_of(path, {}, frames), "prefill")
+        frames.append({"cat": "python_function", "name": "attention.py(600): forward_decode"})
+        self.assertEqual(phase_of(path, {}, frames), "unknown")
+        self.assertEqual(phase_of(path, {}, []), "unknown")
+
     def test_pd_health_precedes_pair_registration(self):
         response = MagicMock()
         response.__enter__.return_value.status = 200
