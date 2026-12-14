@@ -218,7 +218,7 @@ def assert_owned_listener(port: int, ownership: dict) -> None:
 
 
 def wait_ready(
-    base_url: str, timeout: float, process, ownership: dict, port: int
+    base_url: str, timeout: float, process, ownership: dict, port: int, *, pd_router=False
 ) -> None:
     """Wait for an owned listener to answer /health with 200."""
     deadline = time.monotonic() + timeout
@@ -229,6 +229,21 @@ def wait_ready(
             with _OPENER.open(base_url + "/health", timeout=2) as response:
                 if response.status == 200:
                     require_service(process, ownership, port)
+                    if pd_router:
+                        # Router health can precede registration of the first P/D pair.
+                        request = urllib.request.Request(
+                            base_url + "/generate",
+                            data=b'{"text":"warmup","sampling_params":{"max_new_tokens":1}}',
+                            headers={"Content-Type": "application/json"},
+                        )
+                        try:
+                            with _OPENER.open(request, timeout=timeout) as warmup:
+                                warmup.read()
+                        except urllib.error.HTTPError as exc:
+                            if exc.code != 503:
+                                raise RuntimeError(f"PD warmup failed: {exc}") from exc
+                            time.sleep(2)
+                            continue
                     return
         except (urllib.error.URLError, OSError):
             pass

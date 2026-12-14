@@ -37,7 +37,10 @@ def deployment(processes, output, timeout, cleanup):
             running.append((process, child, owner))
         for process, child, owner in running:
             port = process["port"]
-            wait_ready(f"http://127.0.0.1:{port}", timeout, child, owner, port)
+            pd_router = process["name"] == "router" and any(
+                service["name"].startswith("prefill-") for service in processes
+            )
+            wait_ready(f"http://127.0.0.1:{port}", timeout, child, owner, port, pd_router=pd_router)
         yield
         for process, child, owner in running:
             require_service(child, owner, process["port"])

@@ -2,15 +2,34 @@ import gzip
 import json
 import tempfile
 import unittest
+from unittest.mock import MagicMock, patch
+from urllib.error import HTTPError
 from pathlib import Path
 
 from inferrsi_serving.eager.scripts.parse_trace import activity_stats
 from inferrsi_serving.eager.scripts.make_report import check_attribution
+from inferrsi_serving._metax_demo import wait_ready
 from inferrsi_serving.profile import eager_args, parse_capture
 from inferrsi_serving.eager.scripts.scan_env_gates import patterns_for
 
 
 class ProfileTests(unittest.TestCase):
+    def test_pd_health_precedes_pair_registration(self):
+        response = MagicMock()
+        response.__enter__.return_value.status = 200
+        process = MagicMock()
+        process.poll.return_value = None
+        unavailable = HTTPError("router", 503, "no decode workers", {}, None)
+        with (patch("inferrsi_serving._metax_demo._OPENER.open",
+                    side_effect=[response, unavailable, response, response]) as send,
+              patch("inferrsi_serving._metax_demo.require_service"),
+              patch("inferrsi_serving._metax_demo.time.sleep")):
+            wait_ready("http://localhost:1234", 10, process, {}, 1234, pd_router=True)
+        self.assertEqual(send.call_count, 4)
+        request = send.call_args.args[0]
+        self.assertEqual(request.full_url, "http://localhost:1234/generate")
+        self.assertEqual(json.loads(request.data)["sampling_params"]["max_new_tokens"], 1)
+
     def test_busy_time_unions_overlapping_copy_and_collective(self):
         stats = activity_stats([{"cat": "kernel", "name": "mcclKernel", "ts": 3, "dur": 5},
                                 {"cat": "gpu_memcpy", "ts": 1, "dur": 4},
