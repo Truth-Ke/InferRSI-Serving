@@ -71,13 +71,11 @@ class StackResolver:
             return None
         starts = self.starts[key]
         i = bisect.bisect_right(starts, e["ts"]) - 1
-        best = None
         for j in range(i, max(-1, i - max_scan), -1):
             c = cands[j]
             if c["ts"] + c.get("dur", 0.0) >= e["ts"]:
-                if best is None or c["ts"] > best["ts"]:
-                    best = c
-        return best
+                return c
+        return None
 
     def _chain(self, pf, limit: int = 40) -> list[str]:
         out, seen = [], set()
@@ -208,10 +206,10 @@ def pick_cpu(k, by_ext, rt_by_corr, lanes):
         if len(pool) == 1:
             return pool[0], "extid-nearest", rt
         return None, "ambiguous", rt
-    cands, starts = lanes.get(lane, ([], []))
+    cands, starts, max_ends = lanes.get(lane, ([], [], []))
     i = bisect.bisect_right(starts, anchor_ts) - 1
     best = None
-    while i >= 0:
+    while i >= 0 and max_ends[i] >= anchor_ts:
         c = cands[i]
         if c["ts"] + c.get("dur", 0.0) >= anchor_ts:
             best = c
@@ -255,12 +253,15 @@ def analyze(path: str, args, resolver_cls=StackResolver):
     cpu_events = sorted((e for e in events if e.get("cat") == "cpu_op"), key=lambda e: e["ts"])
     by_ext, rt_by_corr = build_links(events)
 
-    lanes = collections.defaultdict(lambda: ([], []))
+    lanes = collections.defaultdict(lambda: ([], [], []))
     meta = {}
     for c in cpu_events:
-        lane, starts = lanes[c.get("pid"), c.get("tid")]
+        lane, starts, max_ends = lanes[c.get("pid"), c.get("tid")]
         lane.append(c)
         starts.append(c["ts"])
+        # A runtime launch between CPU ops need not scan every earlier event.
+        end = c["ts"] + c.get("dur", 0)
+        max_ends.append(max(end, max_ends[-1]) if max_ends else end)
         meta[id(c)] = resolver.frames(resolver.resolve(c))
 
     agg = collections.defaultdict(
