@@ -142,17 +142,8 @@ def _failure_logs(output):
     return evidence
 
 
-def run_trial(task, candidate, scenarios, output: Path):
-    baseline = "baseline_id" in task and candidate.get("id") == task["baseline_id"]
-    scenarios = with_functional_checks(task, scenarios, baseline=baseline)
-    if not scenarios:
-        raise ValueError("provide at least one scenario")
-    if any(item["level"] not in {"L1", "L2", "L3"} for item in scenarios):
-        raise ValueError("scenario level must be L1, L2 or L3")
-    if {"L2", "L3"} <= {point["level"] for point in scenarios}:
-        raise ValueError("run L3 in a fresh deployment after L2")
-    # Run functional checks before any timing, preserving order within each level.
-    scenarios = sorted(scenarios, key=lambda point: point["level"] != "L1")
+def prepare_deployment(task, candidate, output, *, profile_flags=None):
+    """Resolve and snapshot the services used for one measurement or capture."""
     source = resolve_sglang_source(task.get("sglang_source", ""))
     base = os.environ.copy()
     base.pop("INFERRSI_RESULT_PATH", None)
@@ -161,6 +152,8 @@ def run_trial(task, candidate, scenarios, output: Path):
         base["PYTHONPATH"] = os.pathsep.join(filter(None, [str(source), base.get("PYTHONPATH")]))
     processes = config_processes(task, candidate, base)
     origin = verify_target_python(task["python"], base, source)
+    if profile_flags:
+        profile_flags(processes, base)
     if task.get("require_idle_gpus"):
         for gpu in task["gpus"]:
             probe = probe_command(["mx-smi", "--show-process", "-i", str(gpu)])
@@ -177,6 +170,22 @@ def run_trial(task, candidate, scenarios, output: Path):
         "kind": candidate["kind"], "sglang_origin": origin, "services": effective,
         "sglang_source": str(source) if source else None, "entry": entry,
     })
+    return base, processes, entry
+
+
+def run_trial(task, candidate, scenarios, output: Path):
+    baseline = "baseline_id" in task and candidate.get("id") == task["baseline_id"]
+    scenarios = with_functional_checks(task, scenarios, baseline=baseline)
+    if not scenarios:
+        raise ValueError("provide at least one scenario")
+    if any(item["level"] not in {"L1", "L2", "L3"} for item in scenarios):
+        raise ValueError("scenario level must be L1, L2 or L3")
+    if {"L2", "L3"} <= {point["level"] for point in scenarios}:
+        raise ValueError("run L3 in a fresh deployment after L2")
+    # Run functional checks before any timing, preserving order within each level.
+    scenarios = sorted(scenarios, key=lambda point: point["level"] != "L1")
+    output = output.resolve()
+    base, processes, entry = prepare_deployment(task, candidate, output)
     rows = []
     cleanup = {}
     failure = None

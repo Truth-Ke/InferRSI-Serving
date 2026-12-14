@@ -2,7 +2,19 @@
 
 Start from the Phase 1 handoff. Keep its worker placement, backend, workload and comparable L2 pressure fixed. Reserve time for the most valuable CLI checks and independent Final launches.
 
-## Before the first launch
+## 2.1–2.3 · Profile once and inventory
+
+Load [capture and inventory](environment/capture.md) now. Identify the selected execution paths, reuse matching inventories or capture once, and record their coverage. Keep the original Phase 1 deployment available for timing.
+
+## 2.4–2.5 · Assign every inventory row
+
+Load [source attribution and one-shot](environment/attribution.md) when the inventory is ready. Dispatch independent families to parallel Subagents. Merge their row-level evidence and the public runtime investigation before proposing a batch. Keep the full traces in files.
+
+## 2.6 · Restore the normal deployment and search
+
+Use the original Phase 1 arguments and environment with the approved batch. Profile flags, disabled caches, overlap changes and profiler timings stay in the capture run.
+
+### Before the first environment trial
 
 1. Read previous environment trials for this checkpoint when available. Run
    `python -m inferrsi_serving env-history --runs <prior-run-dir> ... --model <exact-model-path>`
@@ -12,7 +24,9 @@ Start from the Phase 1 handoff. Keep its worker placement, backend, workload and
 
 ## Measure, roll back and continue
 
-Start with correctness-preserving, high-confidence changes. Batch compatible overrides when the saved launch time justifies the risk. Keep unrelated uncertain settings separate, especially when one has failed before. Group real dependencies together. Aim for around three or four useful batches when evidence and budget support them. Do not fill a quota.
+Start with correctness-preserving, high-confidence changes. Combine all high-confidence, compatible, likely beneficial changes for the same parent and target roles into one trial by default. Put them together in one candidate env map. For prepared optimize proposals, use one map or share one batch ID and the same parent and role. One launch covers all those settings and shares L1, warmup and L2. Skip individual trials for the batch members. Keep uncertain changes independent, especially when one has failed before. Record gains against the whole batch. Only use a focused single-variable A/B when attribution, correctness or salvaging a promising failed set actually warrants the extra launch. Group real dependencies together. Aim for around three or four useful batches when evidence and budget support them. Do not fill a quota.
+
+Example for prepared plans: two investigators confirm complementary paths on the same parent. Submit `{"batch":"fast","parent":"chosen","env":{"A":"1"}}` and `{"batch":"fast","parent":"chosen","env":{"B":"1"}}` together. For direct trials apply both in one candidate. Measure once. If the batch improves the target, add the next compatible increment to fast. If it crashes, skip its dependent increments and try the next independent batch on chosen. A and B are placeholders, never settings to copy.
 
 Run L1 then comparable L2. Keep the best working configuration and its full environment. Adopt useful changes against the last working parent, then add the next increment. Use the original Phase 1 parent for independent comparisons. Shortlist by throughput and latency headroom at the same workload. An exploratory overload calls for adjusting the probe. A failed launch or broken required configuration closes only descendants that still require the failure. A repeated downward trend without compensating improvements closes that direction.
 

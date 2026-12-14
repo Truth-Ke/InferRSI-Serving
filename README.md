@@ -108,3 +108,35 @@ python -m inferrsi_serving env-history --runs runs/previous-a runs/previous-b --
 ```
 
 Each root contains one subdirectory per trial. The command reads saved worker overrides and timing points for the exact model path. It ignores device placement alone. Use the trial path to check worker arguments, per-role settings and workload details. Failures remain scoped to the observed combination. The Agent keeps the shortlist and exit reason in the stage handoff.
+
+## Phase 2 operator inventory
+
+Once the Agent chooses the operator and deployment layout, use one short profile on that path. The built-in command uses the normal InferRSI service lifecycle, a separate output directory and the bundled scripts. It records no benchmark trial. Restore the chosen deployment for timing.
+
+```sh
+python -m inferrsi_serving profile --task task.json --candidate chosen.json --output runs/path-a
+```
+
+Optional `--options profile.json` accepts `steps`, `prompt_file`, `prompt_reps`, `max_new_tokens`, `timeout`, `replica_index`, `disable_overlap_schedule`, `disable_radix_cache`, and `mode` (eager by default, normal for a targeted comparison). The full deployment starts. In replica mode a representative worker receives the profiling request directly. In PD mode use the router for generation and the workers for control. The command returns 1 for missing role stages and 2 on capture or cleanup failure. Only reuse a prior output after checking source, hardware, topology and input path. The capture and inventory use independent evidence from L1/L2/L3.
+
+The bundled [sglang-eager-op-inventory Skill](inferrsi_serving/eager/SKILL.md) and its scripts were copied from the supplied metax_ops_capture workspace. Local changes add worker control, new-file filtering, target environment flag detection, per-rank linkage details and literal variable readers. The original standalone scripts remain available for capture, parsing, matrix testing and reporting. Use the project profile command for managed deployments. Standalone commands in that Skill assume operator-managed resources. The original checkout and a global Claude installation are unnecessary.
+
+For prepared plans, put compatible high-confidence environment settings in one proposal's `env` mapping. Multiple contributions with the same `batch` identifier, parent and role also merge into one measured candidate, using the batch ID for downstream parent references. Conflicting values are rejected before launch. Set distinct batch IDs for independent alternatives. The Agent determines applicability from the source evidence. A gain belongs to the tested combination.
+
+### Repeatable Phase 2 checks
+
+Run these commands at the project root. For live runs specify the target Python in the task, use assigned idle GPUs with `require_idle_gpus: true`, and choose a new output directory. The replay path works offline with any saved traces.
+
+```sh
+bash scripts/test-phase2.sh
+bash scripts/test-phase2.sh replay runs/replay traces/*.trace.json.gz
+bash scripts/test-phase2.sh live --task task.json --candidate chosen.json --output runs/profile-a
+```
+
+Inspect `capture.json`, `traces/inventory.capture_meta.json`, and `inventory/<worker>/op_inventory.json`. A missing direct CPU link may still have a Python call site. The `links` evidence is counted per inventory group under `link_counts`, and `link_stats.json` summarizes each trace. Repeated launches from one CPU event count its duration once. Kernel activity totals may overlap. The reported CPU and GPU activity sums do not measure end-to-end latency.
+
+`activity_stats.json` separates kernel call sites with and without CPU links, device copies, memsets, likely collective kernels and the union of busy intervals per device. For each worker, reconcile the investigators' grouped row IDs with the same inventory. Follow [the attribution example](.agents/skills/serving-optimization/stages/environment/attribution.md) for the JSON format.
+
+```sh
+python -m inferrsi_serving.eager.scripts.make_report --inventory "$worker/op_inventory.json" --attribution "$worker"/attribution/*.json --out "$worker/REPORT.md"
+```

@@ -40,6 +40,33 @@ def _score(trial, probes, throughput_point):
     return passed, metrics.get("output_throughput", 0.0)
 
 
+def environment_batches(proposals):
+    """Coalesce Agent-approved, compatible changes into one launch per batch ID.
+
+    An ungrouped proposal remains a complete trial. Children refer to the batch ID.
+    The Agent has the source evidence for compatibility; Python only merges values.
+    """
+    batches = {}
+    ordered = []
+    for item in proposals:
+        batch = item.get("batch")
+        if not batch:
+            ordered.append(item)
+            continue
+        if batch not in batches:
+            batches[batch] = dict(item, id=batch, env={})
+            ordered.append(batches[batch])
+        combined = batches[batch]
+        for field in ("parent", "role", "worker_args"):
+            if combined.get(field) != item.get(field):
+                raise ValueError(f"environment batch {batch} has inconsistent {field}")
+        for key, value in item["env"].items():
+            if key in combined["env"] and combined["env"][key] != value:
+                raise ValueError(f"environment batch {batch} conflicts on {key}")
+            combined["env"][key] = value
+    return ordered
+
+
 def _increment(parent, proposal):
     """Apply overrides only to the intended workers, preserving the measured parent."""
     candidate = copy.deepcopy(parent)
@@ -74,6 +101,7 @@ def optimize(task, plan, root, *, measure=run_trial):
         raise ValueError("required L1 and formal L3 scenarios must have unique names")
     final_points = with_functional_checks(task, final_points)
     baseline_points = with_functional_checks(task, plan["probes"], baseline=True)
+    batches = environment_batches(plan.get("environment", []))
     root.mkdir(parents=True, exist_ok=False)
     atomic_write_json(root / "input.json", {"task": task, "plan": plan})
     started = time.monotonic()
@@ -122,7 +150,7 @@ def optimize(task, plan, root, *, measure=run_trial):
 
     for phase in STAGES:
         before = len(trials)
-        proposals = plan.get(phase, [])
+        proposals = batches if phase == "environment" else plan.get(phase, [])
         reason = "proposals exhausted" if proposals else "no proposals"
         for proposal in proposals:
             if time.monotonic() - started >= search_seconds:

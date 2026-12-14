@@ -22,5 +22,5 @@ git rev-parse HEAD
 realpath .venv/bin/inferrsi-serving
 .venv/bin/python -I -c 'import inferrsi_serving; print(inferrsi_serving.__file__)'
 realpath "$target"
-sha256sum "$target/SKILL.md" "$target"/stages/*.md
+sha256sum "$target/SKILL.md" "$target"/stages/*.md "$target"/stages/environment/*.md
 .venv/bin/inferrsi-serving --help

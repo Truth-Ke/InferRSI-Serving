@@ -146,6 +146,11 @@ def main():
     trial.add_argument("--candidate", required=True)
     trial.add_argument("--scenarios")
     trial.add_argument("--output", type=Path, required=True)
+    profile = commands.add_parser("profile", help="capture Phase 2 trace evidence")
+    profile.add_argument("--task", required=True)
+    profile.add_argument("--candidate", required=True)
+    profile.add_argument("--output", type=Path, required=True)
+    profile.add_argument("--options")
     summary = commands.add_parser("report")
     summary.add_argument("--task", required=True)
     summary.add_argument("--runs", type=Path, required=True)
@@ -166,6 +171,11 @@ def main():
     try:
         if args.command == "discover":
             result = discover(args)
+        elif args.command == "profile":
+            from .profile import capture
+
+            result = capture(read(args.task), read(args.candidate), args.output,
+                             read(args.options) if args.options else {})
         elif args.command == "trial":
             task = read(args.task)
             scenarios = read(args.scenarios) if args.scenarios else task["acceptance_scenarios"]
@@ -190,10 +200,12 @@ def main():
         print(f"inferrsi-serving: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
-    if args.command == "trial":
+    if args.command in {"trial", "profile"}:
         if result["failure"] or not result["cleanup_ok"]:
             return 2
-        if any(row["acceptance"] and row["status"] != "ok" for row in result["rows"]):
+        if any(worker["missing"] for worker in result.get("inventory", {}).values()):
+            return 1
+        if any(row["acceptance"] and row["status"] != "ok" for row in result.get("rows", [])):
             return 1
     if args.command == "optimize" and result["status"] == "baseline_failed":
         return 2

@@ -14,3 +14,6 @@ inferrsi-serving = "inferrsi_serving.__main__:main"
 
 [tool.setuptools.packages.find]
 include = ["inferrsi_serving*"]
+
+[tool.setuptools.package-data]
+"inferrsi_serving.eager" = ["SKILL.md", "scripts/run_all.sh"]
