@@ -76,6 +76,47 @@ def report(task, root):
     return recommend(task, trials)
 
 
+def environment_history(roots, model):
+    """Return observed batches from existing trials, keeping failures scoped to their deployment."""
+    history = []
+    for root in dict.fromkeys(roots):
+        host = read(root / "host.json") if (root / "host.json").is_file() else {}
+        for path in sorted(root.glob("*/trial.json")):
+            trial = read(path)
+            task = trial.get("task", {})
+            deployment = path.with_name("deployment.json")
+            if task.get("model") != model or not deployment.is_file():
+                continue
+            config = read(deployment)
+            overrides = {}
+            for service in config["services"]:
+                changes = {key: value for key, value in service.get("overrides", {}).items()
+                           if key not in {"MACA_VISIBLE_DEVICES", "CUDA_VISIBLE_DEVICES"}}
+                if changes:
+                    overrides[service["name"]] = changes
+            if not overrides:
+                continue
+            points = []
+            for row in trial["rows"]:
+                workload = row.get("workload", {})
+                metrics = row.get("metrics", {})
+                points.append({
+                    "name": row["scenario"], "status": row["status"], "level": row["level"],
+                    "concurrency": workload.get("concurrency"), "rate": workload.get("request_rate"),
+                    "throughput": metrics.get("output_throughput"),
+                    "ttft_ms": metrics.get("median_ttft_ms"), "tpot_ms": metrics.get("median_tpot_ms"),
+                })
+            history.append({
+                "trial": str(path), "candidate": trial["candidate"], "kind": config["kind"],
+                "gpus": task.get("gpus"), "source": config.get("sglang_origin"),
+                "device_models": sorted({gpu["name"] for gpu in host.get("devices", [])}),
+                "runtime": host.get("runtime"), "packages": host.get("packages"),
+                "revision": (host.get("revision") or {}).get("stdout", "").strip() or None,
+                "overrides": overrides, "failure": trial.get("failure"), "points": points,
+            })
+    return history
+
+
 def triage(args):
     """Pass saved trial logs to the optional MindIE debugger."""
     logs = sorted(args.trial.glob("*.log"))
@@ -109,6 +150,9 @@ def main():
     summary.add_argument("--task", required=True)
     summary.add_argument("--runs", type=Path, required=True)
     summary.add_argument("--output", type=Path)
+    history = commands.add_parser("env-history", help="read environment batches from previous runs")
+    history.add_argument("--runs", type=Path, nargs="+", required=True)
+    history.add_argument("--model", required=True)
     debug = commands.add_parser("debug", help="triage recorded logs using MindIE Agent")
     debug.add_argument("--trial", type=Path, required=True)
     debug.add_argument("--mindie", default="metax-mindie")
@@ -126,6 +170,8 @@ def main():
             task = read(args.task)
             scenarios = read(args.scenarios) if args.scenarios else task["acceptance_scenarios"]
             result = run_trial(task, read(args.candidate), scenarios, args.output)
+        elif args.command == "env-history":
+            result = environment_history(args.runs, args.model)
         elif args.command == "report":
             result = report(read(args.task), args.runs)
         elif args.command == "optimize":

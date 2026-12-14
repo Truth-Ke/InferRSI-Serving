@@ -122,8 +122,11 @@ def optimize(task, plan, root, *, measure=run_trial):
 
     for phase in STAGES:
         before = len(trials)
-        for proposal in plan.get(phase, []):
+        proposals = plan.get(phase, [])
+        reason = "proposals exhausted" if proposals else "no proposals"
+        for proposal in proposals:
             if time.monotonic() - started >= search_seconds:
+                reason = "search budget reached"
                 break
             parent = proposal.get("parent", best["id"])
             name = proposal["id"]
@@ -145,7 +148,7 @@ def optimize(task, plan, root, *, measure=run_trial):
                     ranked.append((score, candidate))
                 if score > best_score:
                     best, best_score = candidate, score
-        handoff(phase, best["id"], f"{len(trials) - before} attempts")
+        handoff(phase, best["id"], f"{len(trials) - before} attempts, {reason}")
 
     trial(baseline, final_points, "final-baseline")
     ranked.sort(key=lambda entry: entry[0], reverse=True)

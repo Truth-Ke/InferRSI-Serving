@@ -98,3 +98,13 @@ A trial may combine L1 with L2 or L1 with L3. Start a fresh deployment for L3. U
 Start a new Claude session at the checkout root. Have it run `bash scripts/update-claude.sh` first. This refreshes the editable CLI and the project-local Claude Skill from the same checkout. Verify the printed revision, paths and hashes before loading the Skill and creating a fresh run. On systems with an existing pip-free virtual environment, set `PIP_PYTHON` to a Python interpreter with pip.
 
 For expensive required L1 checks, set task.baseline_id to the baseline candidate ID and put the mandatory L1 scenarios in task.verification_checks. These run before baseline timing and before each L3. Ordinary L2 proposals keep only the common functional_scenarios. The report excludes trials missing successful verification checks. For exact native random-ids requests use --random-range-ratio 1 with exact_input_tokens. Supply --tokenize-prompt in the scenario when the target backend supports token ID replay. The runner verifies the observed lengths independently of the client options.
+
+### Environment search history
+
+Before proposing environment batches, the Agent can read existing trial archives locally:
+
+```sh
+python -m inferrsi_serving env-history --runs runs/previous-a runs/previous-b --model /path/to/checkpoint
+```
+
+Each root contains one subdirectory per trial. The command reads saved worker overrides and timing points for the exact model path. It ignores device placement alone. Use the trial path to check worker arguments, per-role settings and workload details. Failures remain scoped to the observed combination. The Agent keeps the shortlist and exit reason in the stage handoff.
