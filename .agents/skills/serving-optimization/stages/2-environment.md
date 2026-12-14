@@ -4,11 +4,11 @@ Start from the Phase 1 handoff. Keep its worker placement, backend, workload and
 
 ## 2.1–2.3 · Profile once and inventory
 
-Load [capture and inventory](environment/capture.md) now. Identify the selected execution paths, reuse matching inventories or capture once, and record their coverage. Keep the original Phase 1 deployment available for timing.
+Load [capture and inventory](environment/capture.md) now. Before launching, check saved capture metadata and deployments. Reuse matching inventories or capture once for the uncovered execution paths, and record their coverage. Keep the original Phase 1 deployment available for timing.
 
 ## 2.4–2.5 · Assign every inventory row
 
-Load [source attribution and one-shot](environment/attribution.md) when the inventory is ready. Dispatch independent families to parallel Subagents. Merge their row-level evidence and the public runtime investigation before proposing a batch. Keep the full traces in files.
+Load [source attribution and one-shot](environment/attribution.md) when the inventory is ready. Dispatch independent families together. Use foreground Subagents when supported. Collect their files in this session before ending the turn. If a helper stalls, stops or returns no file, take over its uncovered IDs locally and proceed. A waiting message ends a noninteractive run. Keep going through CLI and Final. Merge their row-level evidence and the public runtime investigation before proposing a batch. Keep the full traces in files.
 
 ## 2.6 · Restore the normal deployment and search
 
@@ -16,7 +16,7 @@ Use the original Phase 1 arguments and environment with the approved batch. Prof
 
 ### Before the first environment trial
 
-1. Read previous environment trials for this checkpoint when available. Run
+1. Check past failures before drafting candidate files. Read previous environment trials for this checkpoint when available. Run
    `python -m inferrsi_serving env-history --runs <prior-run-dir> ... --model <exact-model-path>`
    on the machine holding the archives. Each root contains trial directories with trial.json and deployment.json. Compare the actual worker map, runtime, versions, selected backends, workload and error point before transferring any conclusion. Use the referenced files for details. Repeated failures lower retry priority, especially when the same setting recurs. A failed combination leaves individual causes unknown. Reconsider it only with a specific changed condition or stronger evidence. Keep the current run separate when ranking results.
 2. Investigate roughly three to five relevant directions, guided by measured bottlenecks. Consider model-specific paths, attention and MoE/GEMM kernels, communication, graph execution, scheduler and memory behavior. Follow the dependency that consumes a setting, including device runtime, operator and communication libraries. A search in the serving framework alone can miss native readers. Check literal strings, aliases, accessors, current defaults, CLI precedence, hardware and activation conditions. Use commit diffs and call sites from the target revision when available. Treat missing evidence as unknown. Include common optimizations when their paths actually run.
