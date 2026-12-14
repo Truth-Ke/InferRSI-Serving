@@ -1,5 +1,7 @@
 # Search operators with the deployment topology
 
+After research and before the first launch, follow [both full review passes](review.md). Include every operator and topology considered, model constraints, rejected layouts and communication assumptions.
+
 Inspect model construction, weight partitioning, dispatch, parallel groups, and the target runtime's router and PD transfer implementations. CLI support is weak evidence for a model. Match hardware gates, dtype, checkpoint and relevant source commits. Design representative single, replica and PD candidates when supported; treat each as the whole deployment.
 
 Use L1 before timing a changed stack. Compare L2 at common load, then explore an appropriate load range if needed. Keep the fixed GPU set unchanged. Handoff the strongest viable deployment, observed trade-offs and log locations.

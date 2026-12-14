@@ -140,3 +140,11 @@ Inspect `capture.json`, `traces/inventory.capture_meta.json`, and `inventory/<wo
 ```sh
 python -m inferrsi_serving.eager.scripts.make_report --inventory "$worker/op_inventory.json" --attribution "$worker"/attribution/*.json --out "$worker/REPORT.md"
 ```
+
+After research, use [the full review procedure](.agents/skills/serving-optimization/stages/review.md). Either every investigator reviews all other investigators' material or a fresh independent reviewer covers all of it. The lead merges the findings and personally reviews every decision again. Keep the raw opinions when reconciling mutual review. Include skipped and unresolved options, including those without inventory IDs. Run the following check per worker after both reviews.
+
+```sh
+bash scripts/test-phase2.sh review "$worker" "$worker/peer.json" "$worker/lead.json"
+```
+
+The script checks ID coverage separately in attribution, peer and lead files. Reviewers assess evidence, conflicts and independence. The check does not launch a deployment.

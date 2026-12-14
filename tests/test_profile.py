@@ -1,5 +1,7 @@
 import gzip
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
@@ -45,6 +47,16 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(stats["devices"]["None"], {"busy_us": 8, "sum_us": 10})
         self.assertEqual(stats["activities"]["collective_kernel"], 1)
 
+    def test_each_review_covers_resolved_and_unresolved_rows(self):
+        rows = [{"id": 1}, {"id": 2}]
+        findings = [{"ids": [1], "review": "reader verified"}, {"ids": [2], "review": "still missing stack"}]
+        check_attribution(rows, findings, review=True)
+        with self.assertRaisesRegex(ValueError, "missing="):
+            check_attribution(rows, findings[:1], review=True)
+        findings[1]["review"] = " "
+        with self.assertRaisesRegex(ValueError, "missing review findings"):
+            check_attribution(rows, findings, review=True)
+
     def test_attribution_covers_every_id_once_including_unresolved(self):
         rows = [{"id": i} for i in range(1, 4)]
         groups = [{"ids": [1, 2], "source": "example.py:3", "evidence": "runtime dispatch"},
@@ -60,6 +72,17 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(eager_args(args, ["--disable-cuda-graph"]),
                          ["serve", "--tp-size", "2", "--disable-cuda-graph"])
         self.assertIn("--cuda-graph-backend-decode=auto", args)
+
+    def test_batch_scan_separates_literal_and_accessor_hits(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "a.py").write_text('x = get_bool_env_var(\n    "A", "false")\ny = envs.B.get()\n')
+            subprocess.run([sys.executable, "-m", "inferrsi_serving.eager.scripts.scan_env_gates",
+                            "--source-root", tmp, "--out", tmp, "--env-var", "A", "--env-var", "B",
+                            "--symbol", "get_bool_env_var"], check=True, stdout=subprocess.DEVNULL)
+            results = json.loads((root / "env_gates.json").read_text())
+            self.assertEqual({k: [h["line"] for h in v["hits"]] for k, v in results.items()},
+                             {"A": [2], "B": [3], "symbol:get_bool_env_var": [1]})
 
     def test_scan_multiline_string_reader(self):
         self.assertTrue(any(p.search('    "SGLANG_FLAG", "false"') for p in patterns_for("SGLANG_FLAG")))

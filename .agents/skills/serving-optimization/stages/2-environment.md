@@ -8,7 +8,7 @@ Load [capture and inventory](environment/capture.md) now. Before launching, chec
 
 ## 2.4–2.5 · Assign every inventory row
 
-Load [source attribution and one-shot](environment/attribution.md) when the inventory is ready. Dispatch independent families together. Use foreground Subagents when supported. Collect their files in this session before ending the turn. If a helper stalls, stops or returns no file, take over its uncovered IDs locally and proceed. A waiting message ends a noninteractive run. Keep going through CLI and Final. Merge their row-level evidence and the public runtime investigation before proposing a batch. Keep the full traces in files.
+Load [source attribution and one-shot](environment/attribution.md) when the inventory is ready. Dispatch independent families together. Use foreground Subagents when supported. Collect their files in this session before ending the turn. Recover missing research locally if necessary and assign the complete findings to an independent reviewer. A waiting message ends a noninteractive run. Keep going through CLI and Final. Merge their row-level evidence and the public runtime investigation before proposing a batch. Keep the full traces in files.
 
 ## 2.6 · Restore the normal deployment and search
 
@@ -21,6 +21,10 @@ Use the original Phase 1 arguments and environment with the approved batch. Prof
    on the machine holding the archives. Each root contains trial directories with trial.json and deployment.json. Compare the actual worker map, runtime, versions, selected backends, workload and error point before transferring any conclusion. Use the referenced files for details. Repeated failures lower retry priority, especially when the same setting recurs. A failed combination leaves individual causes unknown. Reconsider it only with a specific changed condition or stronger evidence. Keep the current run separate when ranking results.
 2. Investigate roughly three to five relevant directions, guided by measured bottlenecks. Consider model-specific paths, attention and MoE/GEMM kernels, communication, graph execution, scheduler and memory behavior. Follow the dependency that consumes a setting, including device runtime, operator and communication libraries. A search in the serving framework alone can miss native readers. Check literal strings, aliases, accessors, current defaults, CLI precedence, hardware and activation conditions. Use commit diffs and call sites from the target revision when available. Treat missing evidence as unknown. Include common optimizations when their paths actually run.
 3. Before measuring, put a short ordered shortlist in the existing progress file. For each direction record the active path or skip evidence, proposed change, relevant role, parent, interactions and why the expected improvement justifies the cost. Identify the next independent option in case the first batch fails. No extra manifest or user approval is required.
+
+### Review before measuring
+
+Follow [both full review passes](review.md) after research and the draft shortlist. Include the entire inventory, all investigators’ results and every decision including excluded settings. A fresh reviewer covering everything is the simplest option. After the lead's full second review, reconcile the files as described in [attribution](environment/attribution.md), update the ordered batches, then launch.
 
 ## Measure, roll back and continue
 

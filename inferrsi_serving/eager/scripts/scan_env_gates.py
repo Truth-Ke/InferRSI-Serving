@@ -104,17 +104,18 @@ def main():
     if not args.env_var and not args.symbol:
         raise SystemExit("pass at least one --env-var or --symbol")
 
-    results = {}
-    for var in args.env_var:
-        hits = []
-        for root in args.source_root:
-            hits += scan(root, patterns_for(var), args.context)
-        results[var] = {"default": declared_default(args.defaults_file, var), "hits": hits}
-    for sym in args.symbol:
-        hits = []
-        for root in args.source_root:
-            hits += scan(root, [symbol_pattern(sym)], args.context)
-        results[f"symbol:{sym}"] = {"default": None, "hits": hits}
+    # The installed source tree may be on shared storage. Read each file once.
+    queries = {var: patterns_for(var) for var in args.env_var}
+    queries.update({f"symbol:{sym}": [symbol_pattern(sym)] for sym in args.symbol})
+    results = {key: {"default": declared_default(args.defaults_file, key) if key in args.env_var else None,
+                     "hits": []}
+               for key in queries}
+    matchers = [pattern for patterns in queries.values() for pattern in patterns]
+    for root in args.source_root:
+        for hit in scan(root, matchers, args.context):
+            for key, patterns in queries.items():
+                if any(p.search(hit["code"]) for p in patterns):
+                    results[key]["hits"].append(hit)
 
     os.makedirs(args.out, exist_ok=True)
     with open(os.path.join(args.out, "env_gates.json"), "w") as f:

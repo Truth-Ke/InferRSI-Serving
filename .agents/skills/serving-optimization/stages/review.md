@@ -1,0 +1,20 @@
+# Review all research before selecting trials
+
+At the end of research, freeze the working list for this stage. Keep its original IDs and evidence paths. Include all proposed, skipped, pruned, rejected, uncertain and default options, and all alternatives and assumptions. For operator research include every worker, phase, rank and inventory ID, even plumbing, cold paths and unresolved calls. Include common runtime controls with no associated eager kernel.
+
+## First pass by other agents
+
+Choose one of two ways to cover the entire list.
+
+- Prefer a fresh independent Subagent for the full review. Give it all investigators' findings, inventory, target source locations, measured conditions, history, and alternatives. It checks the complete set independently.
+- For mutual review each investigator checks every other investigator's entire work. With A, B and C, A checks B and C, B checks A and C, C checks A and B. Reviewing only neighboring assignments leaves gaps. Identify authors and reviewers. Self-review never counts as peer evidence.
+
+Review every claim against the underlying evidence. Inspect actual target readers and defaults, dispatch and lower-level support, hardware, shape and role gates, conflicting values, precedence, dependencies, synergies, hidden fallbacks and missing alternatives. Challenge positive and negative claims. Group only rows sharing the same evidence and conclusion. For each group give IDs, a concrete finding and its source, corrections and any uncertainty. Put decisions without kernel IDs in the existing stage notes.
+
+Collect the reports in this active session. Use foreground calls when available. If an investigator stops, recover its missing research and have an independent reviewer cover the full result. Replace a stopped reviewer. Never report a waiting message as completion. When delegation truly cannot run, mark peer review incomplete, preserve its evidence and continue independent work without presenting unchecked changes as reviewed.
+
+## Second pass by the lead Agent
+
+After collecting all reviews, merge by original ID with authors, reviewers, findings and conflicts visible. Then **personally recheck the entire merged set** against source, history and measurements, including agreements, rejections and unresolved items. Review cross-group effects and the final batch as a whole. Resolve disagreements with evidence, record remaining uncertainty and write the corrected decisions and rationale in the existing handoff. A union of IDs or a peer's approval alone cannot establish applicability.
+
+Complete both passes before choosing the first trial from this research. Reuse unchanged reviewed evidence. New research gets both passes on its complete findings and affected interactions. Routine repeated measurements reuse the decision. No extra GPU launches or user approvals for review.

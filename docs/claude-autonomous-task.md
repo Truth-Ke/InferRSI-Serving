@@ -20,4 +20,6 @@ Phase 2 follows stages/2-environment.md. Capture or reuse the chosen execution p
 Phase 3: use preceding metrics and target help to choose and test a server CLI change, not a prefilled recipe. Run comparable L2 probes; c10/c40 are suggestions, not gates. Retain findings even when no SLA passes.
 Final: independently start baseline and the preferred candidate in fresh L3 trials with the exact formal points. Write the task object by itself in report-task.json, then run `python3 runs/claude-autonomous/bridge.py report report-task.json`. Check cleanup and state the actual outcome even if no candidate meets SLA.
 
+For each research stage, follow stages/review.md before selecting trials. Collect full peer findings, merge them, then personally review the entire merged result. Record the two passes and evidence paths. A queued helper, a partial inventory or a successful process exit alone cannot establish completion.
+
 After each phase emit a visible short handoff naming what you chose, why, what you measured, and the artifact path. At final provide a compact chronological report. Point out blockers if a stage genuinely cannot run, and continue any independent authorized work. Do not substitute previous measurements or static code inspection for this exercise.

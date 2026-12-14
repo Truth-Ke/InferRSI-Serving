@@ -12,10 +12,16 @@ case ${1:-} in
     "$python_bin" -m inferrsi_serving.eager.scripts.make_report \
       --inventory "$output/op_inventory.json" --out "$output/REPORT.md"
     ;;
+  review)
+    worker=$2
+    "$python_bin" -m inferrsi_serving.eager.scripts.make_report \
+      --inventory "$worker/op_inventory.json" --attribution "$worker"/attribution/*.json \
+      --peer-review "$3" --lead-review "$4" --out "$worker/REPORT.md"
+    ;;
   live)
     shift
     "$python_bin" -m inferrsi_serving profile "$@"
     ;;
   "") ;;
-  *) echo "Use replay OUTPUT TRACE... or live --task TASK --candidate CANDIDATE --output DIR" >&2; exit 2 ;;
+  *) echo "Use replay OUTPUT TRACE..., review WORKER PEER LEAD or live --task TASK --candidate CANDIDATE --output DIR" >&2; exit 2 ;;
 esac

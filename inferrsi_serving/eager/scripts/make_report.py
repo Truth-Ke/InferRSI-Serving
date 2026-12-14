@@ -33,14 +33,17 @@ def table(headers, rows):
     return "\n".join(out)
 
 
-def check_attribution(rows, groups):
+def check_attribution(rows, groups, *, review=False):
     """Reconcile independent investigations against one worker inventory."""
     counts = collections.Counter()
     unresolved = []
     for group in groups:
         ids = group["ids"]
         counts.update(ids)
-        if group.get("unresolved"):
+        if review:
+            if not group.get("review", "").strip():
+                raise ValueError(f"missing review findings for {ids}")
+        elif group.get("unresolved"):
             unresolved.extend(ids)
         elif not (group.get("source") and group.get("evidence")):
             raise ValueError(f"missing source evidence or unresolved reason for {ids}")
@@ -56,6 +59,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--inventory", required=True)
     ap.add_argument("--attribution", nargs="+", help="JSON group files for this worker")
+    ap.add_argument("--peer-review", help="full independent or reconciled mutual review JSON")
+    ap.add_argument("--lead-review", help="full lead review JSON after merging peer findings")
     ap.add_argument("--diff", default=None)
     ap.add_argument("--env-report", action="append", default=[])
     ap.add_argument("--title", default="Eager operator inventory")
@@ -63,6 +68,9 @@ def main():
     ap.add_argument("--top", type=int, default=20)
     args = ap.parse_args()
 
+    if args.peer_review or args.lead_review:
+        if not (args.attribution and args.peer_review and args.lead_review):
+            ap.error("review coverage needs --attribution, --peer-review and --lead-review")
     rows = json.load(open(args.inventory))
     md = [f"# {args.title}", "", f"Generated: {time.strftime('%Y-%m-%d %H:%M:%S')}", ""]
 
@@ -72,9 +80,16 @@ def main():
             with open(path) as stream:
                 groups.extend(json.load(stream))
         unresolved = check_attribution(rows, groups)
-        summary = f"Inventory IDs reviewed: {len(rows)}. Unresolved ({len(unresolved)}): {unresolved}"
+        summary = f"Inventory IDs accounted for: {len(rows)}. Unresolved ({len(unresolved)}): {unresolved}"
         print(summary)
         md += [summary, ""]
+    if args.peer_review:
+        for label, path in [("Peer", args.peer_review), ("Lead", args.lead_review)]:
+            with open(path) as stream:
+                check_attribution(rows, json.load(stream), review=True)
+            line = f"{label} review ID coverage: {len(rows)}/{len(rows)} ({path})"
+            print(line)
+            md += [line, ""]
     phases = collections.Counter(r["phase"] for r in rows)
     md += ["## 1. Capture summary", "",
            table(["phase", "inventory rows", "kernel calls"],

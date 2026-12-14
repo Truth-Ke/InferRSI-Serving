@@ -1,5 +1,7 @@
 # Establish a runnable baseline
 
+After research and before the first launch, follow [both full review passes](review.md). Include the target stack, runnable baseline, load, device ownership and length assumptions.
+
 Run `python -m inferrsi_serving discover --python <target-python> --model <checkpoint-directory>` inside the target container. Check the target server, benchmark and router help where relevant, installed source, model configuration, assigned GPU IDs and active device use. Identify applicable operator paths, supported parallelism and existing deployment parameters before choosing what to launch. Use explicit arguments or a documented native auto-selection and record which backend the logs confirm.
 
 If there is no usable deployment, assemble a concrete baseline with the target options and fixed GPUs. Start with an L1 basic request, relevant single long-context request and multi-request case. For long context, tokenize or inspect input lengths and leave output headroom. Validate actual input length through the raw result. Then measure a baseline with the representative workload. Use L2 for exploration and the task's independent L3 record for final comparison.
