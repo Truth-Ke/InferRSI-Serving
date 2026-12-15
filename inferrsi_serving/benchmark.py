@@ -2,6 +2,10 @@
 
 import hashlib
 import json
+from statistics import median
+
+from .accuracy import accepted, compare
+from .coverage import STAGES, coverage, identity
 from pathlib import Path
 
 from ._metrics import validate_metric
@@ -14,7 +18,22 @@ def last_result(path: Path) -> dict:
     return json.loads(rows[-1])
 
 
+def timing_policy(point):
+    if point["level"] == "L1":
+        return {"warmup": point.get("warmup", 0), "cache": "functional"}
+    mode = point.get("cache_mode", "warm")
+    count = point.get("warmup", 3)
+    if mode not in {"warm", "cold"} or count < 1:
+        raise ValueError("timing requires positive warmup and cache_mode warm or cold")
+    if {"--flush-cache", "--warmup-requests"} & {arg.split("=")[0] for arg in point["dataset_args"]}:
+        raise ValueError("set cache_mode and warmup outside dataset_args")
+    return {"cache": mode, "warmup": count,
+            "load": "burst" if point.get("request_rate") is None else "fixed_rate",
+            "short_window": point["requests"] <= 5 * point["concurrency"]}
+
+
 def benchmark_command(python, model, url, scenario, output):
+    policy = timing_policy(scenario)
     args = [
         python, "-m", "sglang.benchmark.serving",
         "--backend", scenario.get("backend", "sglang"),
@@ -22,10 +41,12 @@ def benchmark_command(python, model, url, scenario, output):
         "--num-prompts", str(scenario["requests"]),
         "--max-concurrency", str(scenario["concurrency"]),
         "--seed", str(scenario.get("seed", 42)),
-        "--warmup-requests", str(scenario.get("warmup", 0)),
+        "--warmup-requests", str(policy["warmup"]),
         *scenario["dataset_args"],
         "--output-file", str(output), "--output-details",
     ]
+    if policy["cache"] == "cold":
+        args.append("--flush-cache")
     if scenario.get("request_rate") is not None:
         args.extend(["--request-rate", str(scenario["request_rate"])])
     return args
@@ -88,38 +109,91 @@ def normalize(raw, scenario, sla):
     return result
 
 
+def _formal_metrics(trial, required, checks, anchor):
+    if not accepted(trial):
+        return None
+    verdict = compare(anchor, trial["accuracy"], pair=trial.get("accuracy_pair"))
+    if verdict["status"] not in {"pass", "improved"}:
+        return None
+    rows = trial["rows"]
+    if any(r["status"] != "ok" and r.get("acceptance") for r in rows):
+        return None
+    passed = [r["workload"] for r in rows if r["level"] == "L1" and r["status"] == "ok"]
+    if any(point not in passed for point in checks):
+        return None
+    timed = [r for r in rows if r["level"] != "L1"]
+    if [r["workload"] for r in timed] != required:
+        return None
+    if any(r["status"] != "ok" or not r["metrics"].get("sla_passed")
+           or r.get("timing") != timing_policy(r["workload"]) for r in timed):
+        return None
+    return {r["scenario"]: r["metrics"] for r in timed}
+
+
 def recommend(task, trials):
-    """Choose the highest-throughput trial with complete, comparable L3 evidence."""
+    """One vote per deployment. Never select the luckiest repeat."""
     required = task["acceptance_scenarios"]
-    names = [scenario["name"] for scenario in required]
+    names = [point["name"] for point in required]
     if len(set(names)) != len(names) or task["throughput_scenario"] not in names:
         raise ValueError("use unique acceptance scenarios and name one as the throughput scenario")
     checks = [point for point in with_functional_checks(task, required) if point["level"] == "L1"]
+    relevant = [t for t in trials if t.get("task") == task]
+    report = {"best": None, "trials": trials, "coverage": coverage(relevant, task), "repeats": []}
+    base = next((t for t in relevant if t.get("stage") == "baseline" and accepted(t)), None)
+    if not base:
+        return dict(report, status="missing_baseline")
+    anchor = base["accuracy"]
+    if any(t.get("source_info") != base.get("source_info") for t in relevant if accepted(t)):
+        return dict(report, status="source_changed")
+    for phase in STAGES:
+        winners = [t for t in relevant if t.get("stage") == phase and t.get("checkpoint")]
+        if not winners or not accepted(winners[-1]) or compare(
+                anchor, winners[-1]["accuracy"], pair=winners[-1].get("accuracy_pair")
+        )["status"] not in {"pass", "improved"}:
+            return dict(report, status="accuracy_unresolved", stage=phase)
+
+    groups = {}
+    reference = identity(base["configuration"])
+    for trial in relevant:
+        if trial.get("stage") not in {"final-baseline", "final-candidate"}:
+            continue
+        key = identity(trial["configuration"])
+        if (key == reference) != (trial["stage"] == "final-baseline"):
+            continue
+        groups.setdefault(key, []).append(trial)
+    if reference not in groups:
+        return dict(report, status="missing_final_baseline")
     eligible = []
-    for trial in trials:
-        if trial.get("task") != task or trial["failure"] or not trial["cleanup_ok"]:
+    for key, group in groups.items():
+        first = group[0]
+        samples = [_formal_metrics(t, required, checks, anchor) for t in group]
+        record = {"candidate": first["candidate"], "attempts": len(group),
+                  "passed": sum(s is not None for s in samples),
+                  "paths": [t["path"] for t in group]}
+        report["repeats"].append(record)
+        if None in samples:
+            record["excluded"] = "required measurement, accuracy or SLA failed"
             continue
-        if any(row["level"] == "L2" for row in trial["rows"]):
+        record["short_windows"] = [p["name"] for p in required if timing_policy(p)["short_window"]]
+        if any(t.get("startup_evidence") != first.get("startup_evidence") for t in group):
+            record["excluded"] = "runtime backend changed"
             continue
-        if any(row["level"] == "L1" and row.get("acceptance") and row["status"] != "ok"
-               for row in trial["rows"]):
-            continue
-        passed_l1 = [row["workload"] for row in trial["rows"]
-                     if row["level"] == "L1" and row["status"] == "ok"]
-        if any(point not in passed_l1 for point in checks):
-            continue
-        passed = {
-            row["scenario"]: row["metrics"]
-            for row in trial["rows"]
-            if row["level"] == "L3" and row["status"] == "ok"
-            and row["metrics"].get("sla_passed") and row["workload"] in required
-        }
-        if all(name in passed for name in names):
-            eligible.append({
-                "candidate": trial["candidate"],
-                "deployment": str(Path(trial["path"]).with_name("deployment.json")),
-                "scenarios": passed,
-                "throughput": passed[task["throughput_scenario"]]["output_throughput"],
-            })
+        scenarios = {}
+        for name in names:
+            point = dict(samples[0][name])
+            for metric in ("output_throughput", "median_ttft_ms", "median_tpot_ms"):
+                values = [s[name][metric] for s in samples]
+                point[metric] = median(values)
+                point[metric + "_range"] = [min(values), max(values)]
+            if "latency_headroom_ms" in point:
+                point["latency_headroom_ms"] = {
+                    k: median(s[name]["latency_headroom_ms"][k] for s in samples)
+                    for k in point["latency_headroom_ms"]}
+            scenarios[name] = point
+        record.update(scenarios=scenarios, throughput=scenarios[task["throughput_scenario"]]["output_throughput"],
+                      deployment=str(Path(first["path"]).with_name("deployment.json")))
+        eligible.append(record)
+    if not all(accepted(t) for t in groups[reference]):
+        return dict(report, status="accuracy_unresolved", stage="final-baseline")
     best = max(eligible, key=lambda row: row["throughput"], default=None)
-    return {"best": best, "status": "selected" if best else "no_sla_passing_l3_trial", "trials": trials}
+    return dict(report, best=best, status="selected" if best else "no_sla_passing_l3_trial")

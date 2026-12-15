@@ -8,6 +8,7 @@ from unittest.mock import patch
 from inferrsi_serving import workflow
 from inferrsi_serving.benchmark import normalize, recommend, with_functional_checks
 from inferrsi_serving.optimize import optimize
+from serving_fixtures import deployment, measured, profile, score
 
 
 def scenario(name, level, acceptance=True):
@@ -207,9 +208,15 @@ class BenchmarkTests(unittest.TestCase):
                "metrics": {"sla_passed": True, "output_throughput": 100}}
         trial = {"task": task, "candidate": "fast", "rows": [row], "cleanup_ok": True,
                  "failure": None, "path": "run/trial.json"}
-        self.assertIsNone(recommend(task, [trial])["best"])
+        from inferrsi_serving.benchmark import timing_policy
+        trial.update(configuration=deployment("fast"), accuracy=score(), checkpoint=True,
+                     accuracy_check={"status": "pass"}, stage="final-baseline")
+        row.update(timing=timing_policy(formal))
+        row["metrics"].update(median_ttft_ms=10, median_tpot_ms=5)
+        history = [dict(trial, stage=stage, rows=[]) for stage in ("baseline", "topology", "environment", "cli")]
+        self.assertIsNone(recommend(task, history + [trial])["best"])
         trial["rows"].insert(0, {"level": "L1", "status": "ok", "workload": functional})
-        self.assertEqual(recommend(task, [trial])["best"]["candidate"], "fast")
+        self.assertEqual(recommend(task, history + [trial])["best"]["candidate"], "fast")
 
 
 class OptimizationTests(unittest.TestCase):
@@ -218,8 +225,8 @@ class OptimizationTests(unittest.TestCase):
         high = scenario("high", "L2", False) | {"concurrency": 8}
         final = scenario("final", "L3") | {"concurrency": 8, "requests": 8}
         task = {"acceptance_scenarios": [final], "throughput_scenario": "final"}
-        plan = {"baseline": {"id": "base"}, "probes": [low, high],
-                "topology": [{"id": "replicas"}, {"id": "other"}]}
+        plan = {"baseline": deployment("base"), "probes": [low, high],
+                "topology": [deployment("replicas"), deployment("other")]}
         scores = {"base": [10, 23, 20], "replicas": [11, 22, 25], "other": [12, 19, 18]}
 
         def measure(task, candidate, points, output):
@@ -235,7 +242,7 @@ class OptimizationTests(unittest.TestCase):
                     "failure": None, "cleanup_ok": True}
 
         with tempfile.TemporaryDirectory() as directory:
-            result = optimize(task, plan, Path(directory) / "run", measure=measure)
+            result = optimize(task, plan, Path(directory) / "run", measure=measured(measure))
         self.assertEqual(result["best"]["candidate"], "replicas")
         self.assertEqual(result["trials"][-1]["candidate"], "replicas")
 
@@ -243,13 +250,13 @@ class OptimizationTests(unittest.TestCase):
         probe = scenario("probe", "L2", False)
         final = scenario("final", "L3")
         task = {"acceptance_scenarios": [final], "throughput_scenario": "final"}
-        base = {"id": "base", "workers": [
+        base = {"id": "base", "kind": "pd", "workers": [
             {"role": "prefill", "env": {"A": "0"}}, {"role": "decode", "env": {"A": "0"}},
         ]}
         plan = {"baseline": base, "probes": [probe], "environment": [
             {"id": "bad", "env": {"A": "1"}},
-            {"id": "child", "parent": "bad"},
-            {"id": "grandchild", "parent": "child"},
+            {"id": "child", "parent": "bad", "env": {"X":"1"}},
+            {"id": "grandchild", "parent": "child", "env": {"Y":"1"}},
             {"id": "good", "role": "decode", "env": {"A": "2"}},
         ]}
         visits = []
@@ -262,14 +269,15 @@ class OptimizationTests(unittest.TestCase):
                     "failure": "startup error" if candidate["id"] == "bad" else None}
 
         with tempfile.TemporaryDirectory() as directory:
-            optimize(task, plan, Path(directory) / "run", measure=measure)
-        self.assertEqual(visits, ["base", "bad", "good", "base"])
+            profile(Path(directory), plan, task)
+            optimize(task, plan, Path(directory) / "run", measure=measured(measure))
+        self.assertEqual(visits, ["base", "bad", "good", "base", "good"])
         self.assertEqual([w["env"]["A"] for w in base["workers"]], ["0", "0"])
 
     def test_final_name_collision_is_rejected_before_search(self):
         task = {"acceptance_scenarios": [scenario("shared", "L3")],
                 "throughput_scenario": "shared"}
-        plan = {"baseline": {"id": "baseline"},
+        plan = {"baseline": deployment("baseline"),
                 "probes": [scenario("shared", "L1"), scenario("quick", "L2")]}
         with tempfile.TemporaryDirectory() as directory, self.assertRaisesRegex(ValueError, "unique names"):
             optimize(task, plan, Path(directory) / "run",
@@ -281,8 +289,8 @@ class OptimizationTests(unittest.TestCase):
         final = scenario("formal", "L3")
         task = {"acceptance_scenarios": [final], "throughput_scenario": "formal",
                 "functional_scenarios": [long]}
-        plan = {"baseline": {"id": "baseline"}, "probes": [performance],
-                "topology": [{"id": "fast"}, {"id": "second"}]}
+        plan = {"baseline": deployment("baseline"), "probes": [performance],
+                "topology": [deployment("fast"), deployment("second")]}
         calls = []
 
         def measure(task, candidate, points, output):
@@ -303,7 +311,7 @@ class OptimizationTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "run"
-            result = optimize(task, plan, root, measure=measure)
+            result = optimize(task, plan, root, measure=measured(measure))
             handoff = json.loads((root / "progress.json").read_text())[-1]
 
         self.assertEqual(handoff["candidate"], "second")

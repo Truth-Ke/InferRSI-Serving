@@ -27,6 +27,7 @@ import gzip
 import json
 import os
 import re
+from pathlib import Path
 from typing import Any
 
 DEFAULT_DROP = (
@@ -36,6 +37,65 @@ DEFAULT_DROP = (
 )
 _DYN_SUFFIX = re.compile(r"_\d+(?= <-|$)")
 _LAYER_RE = re.compile(r"(?:DecoderLayer|DecoderBlock|Block|Layer)_(\d+)")
+
+
+# Match actual work on the stack. Triton's autotuner.run also wraps cache hits.
+_MARKERS = {
+    "autotune": re.compile(r"\bdo_bench(?:_cudagraph)?\b|autotuner\.py.*:\s*(?:_bench|benchmark)\b"),
+    "compile": re.compile(r"(?:triton/compiler/|torch/_inductor/).*:\s*(?:compile|compile_fx|compile_kernel)\b"),
+    "init": re.compile(r":\s*(?:_lazy_init|init_process_group|initialize_model_parallel|load_weights)\b"),
+}
+
+
+def work_marker(chain):
+    for kind, pattern in _MARKERS.items():
+        for frame in chain:
+            if pattern.search(frame):
+                return kind, frame
+    return "", ""
+
+
+def work_kind(row):
+    """Classify new and legacy inventory rows, without inferring from cost."""
+    if row.get("work_kind"):
+        return row["work_kind"]
+    kind, _ = work_marker(row.get("stack", "").split(" <- "))
+    if kind:
+        return kind
+    kernel = row.get("gpu_kernel", "")
+    if re.search(r"mccl|nccl|rccl", kernel, re.I):
+        return "communication"
+    if re.search(r"memcpy|memset|copy_kernel", kernel, re.I):
+        return "copy"
+    if not (row.get("stack") or row.get("code_leaf")):
+        return "unattributed"
+    return "compute"
+
+
+def is_steady(row):
+    """Potential steady work, excluding unknown stages and explicit first-use work."""
+    return (row.get("mode", "eager") == "eager" and row.get("phase") in {"prefill", "decode"}
+            and work_kind(row) in {"compute", "communication", "copy"})
+
+
+def load_inventory(path):
+    """Standalone parser inputs are Eager by contract. Honor recorded capture mode."""
+    path = Path(path)
+    rows = json.loads(path.read_text())
+    folder = path.parent
+    capture = folder.parent.parent / "capture.json"
+    if folder.parent.name == "inventory" and capture.is_file():
+        mode = json.loads(capture.read_text())["mode"]
+    else:
+        mode = "eager"
+    for row in rows:
+        row.setdefault("worker", folder.name)
+        if mode == "normal":
+            row["mode"] = mode
+        else:
+            row.setdefault("mode", mode)
+        row["work_kind"] = work_kind(row)
+    return rows
 
 
 def load_events(path: str) -> list[dict[str, Any]]:
@@ -77,9 +137,9 @@ class StackResolver:
                 return c
         return None
 
-    def _chain(self, pf, limit: int = 40) -> list[str]:
+    def _chain(self, pf) -> list[str]:
         out, seen = [], set()
-        while pf is not None and len(out) < limit:
+        while pf is not None:
             pid = (pf.get("args") or {}).get("Python id")
             if pid in seen:
                 break
@@ -115,7 +175,8 @@ class StackResolver:
                 out.append(f"{m.group(1)}:{m.group(2)}:{m.group(3)}" if m else s)
         return out
 
-    def frames(self, chain: list[str], limit: int = 8) -> dict[str, str]:
+    def frames(self, chain: list[str], limit: int = 8) -> dict:
+        marker = work_marker(chain)
         keep = [f for f in chain if not self.drop.search(f)]
         model = next((f for f in keep if "/models/" in f), "")
         layer = next((f for f in keep if "/layers/" in f), "")
@@ -128,6 +189,7 @@ class StackResolver:
         elif "mlp" in low or "moe" in low:
             half = "ffn"
         return {
+            "marker": marker,
             "code_leaf": keep[0] if keep else "",
             "code_model": model,
             "code_layer": layer,
@@ -295,7 +357,11 @@ def analyze(path: str, args, resolver_cls=StackResolver):
             key = (c.get("name", ""), k.get("name", ""), dims_str(c), m["code_leaf"], m["code_model"], m["code_layer"], norm_stack(m["stack"]), lid)
         source[("cpu" if c else "no_cpu") + ("_with_site" if m["code_leaf"] else "_without_site")] += 1
         dtype = (c.get("args") or {}).get("Input type") if c else None
-        key += (json.dumps(dtype) if dtype else "",)
+        marker = m["marker"]
+        if c is not None and anchor is not None and not marker[0]:
+            # A single outer CPU op may launch both benchmarks and the final kernel.
+            marker = work_marker(resolver.resolve(anchor))
+        key += (json.dumps(dtype) if dtype else "", marker)
         if c is not None and id(c) not in counted_cpu:
             counted_cpu.add(id(c))
             agg[key]["cpu_us"] += c.get("dur", 0.0)
@@ -316,6 +382,8 @@ _LAYER_RE = re.compile(r"(?:DecoderLayer|DecoderBlock|Block|Layer)_(\d+)")
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("traces", nargs="+", help="trace files or globs")
+    ap.add_argument("--mode", choices=("eager", "normal"), default="eager")
+    ap.add_argument("--worker")
     ap.add_argument("--out-dir", default="out")
     ap.add_argument("--drop-regex", default=DEFAULT_DROP, help="frames to drop (regex)")
     ap.add_argument("--phase-map", default="{}", help='JSON, e.g. {"EXTEND":"prefill","DECODE":"decode"}')
@@ -347,8 +415,10 @@ def main():
         activities[os.path.basename(path)] = stats
         link_stats[os.path.basename(path)] = dict(how)
         print(f"[{os.path.basename(path)}] phase={phase} cpu_ops={n_cpu} kernels={n_kern} link={dict(how)} groups={len(agg)}")
-        for (cpu_op, kernel, dims, leaf, model, layer, _key, _lid, dtype), v in agg.items():
+        for (cpu_op, kernel, dims, leaf, model, layer, _key, _lid, dtype, (kind, frame)), v in agg.items():
             rows.append({
+                "mode": args.mode, "worker": args.worker or os.path.basename(os.path.abspath(args.out_dir)),
+                "work_kind": kind, "work_frame": frame,
                 "dtype": dtype, "link_counts": dict(v["links"]),
                 "phase": phase, "rank": rank_of(path, args.rank_tag),
                 "layer_id": v["layer_id"], "half": v["half"],
@@ -358,13 +428,15 @@ def main():
                 "gpu_us_avg": round(v["gpu_us"] / v["calls"], 3) if v["calls"] else 0.0,
                 "code_leaf": leaf, "code_model": model, "code_layer": layer, "stack": v["stack"],
             })
+            rows[-1]["work_kind"] = work_kind(rows[-1])
     with open(os.path.join(args.out_dir, "link_stats.json"), "w") as f:
         json.dump(link_stats, f, indent=1)
     with open(os.path.join(args.out_dir, "activity_stats.json"), "w") as f:
         json.dump(activities, f, indent=1)
     fields = ["phase", "rank", "layer_id", "half", "link", "cpu_op", "gpu_kernel",
               "input_dims", "calls", "cpu_us", "gpu_us", "gpu_us_avg",
-              "code_leaf", "code_model", "code_layer", "stack", "id", "dtype", "link_counts"]
+              "code_leaf", "code_model", "code_layer", "stack", "id", "dtype", "link_counts",
+              "work_kind", "work_frame", "worker", "mode"]
     if not rows:
         print(f"warning: no kernels in {paths}; writing empty inventory")
         with open(os.path.join(args.out_dir, "op_inventory.csv"), "w", newline="") as f:
@@ -383,8 +455,9 @@ def main():
         json.dump(rows, f, indent=1)
     print(f"wrote {len(rows)} rows to {args.out_dir}/op_inventory.{{csv,json}}")
     for phase in sorted({r["phase"] for r in rows}):
-        print(f"\n=== {phase}: top GPU time ===")
-        for r in [x for x in rows if x["phase"] == phase][: args.top]:
+        print(f"\n=== {phase}: steady GPU time ===")
+        steady = (x for x in rows if x["phase"] == phase and is_steady(x))
+        for r in sorted(steady, key=lambda x: -x["gpu_us"])[:args.top]:
             print(f"{r['gpu_us']:>10.1f}us {r['calls']:>5}x {r['cpu_op']:<30} -> {r['gpu_kernel'][:58]:<58} | {r['code_leaf'][:70]}")
 
 

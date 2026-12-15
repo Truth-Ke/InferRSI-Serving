@@ -59,6 +59,8 @@ def main():
     ap.add_argument("--record-shapes", dest="record_shapes", action="store_true", default=True)
     ap.add_argument("--no-record-shapes", dest="record_shapes", action="store_false")
     ap.add_argument("--prompt", default=None)
+    ap.add_argument("--warmup-steps", type=int, default=10)
+    ap.add_argument("--warmup-prompt-file", help="optional different content targeting the same token shape")
     ap.add_argument("--prompt-file", default=None)
     ap.add_argument("--prompt-reps", type=int, default=120,
                     help="repeat a sentence this many times when no prompt is given")
@@ -91,16 +93,6 @@ def main():
         "profile_id": profile_id,
     }
     meta = {"base_url": args.base_url, "start_profile": start_payload, "started_at": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
-    workers = dict(item.split("=", 1) for item in args.worker) or {"": args.base_url}
-    for name, url in workers.items():
-        directory = os.path.join(args.out_dir, name)
-        os.makedirs(directory, exist_ok=True)
-        params = dict(start_payload, output_dir=os.path.abspath(directory))
-        status, body = post(url, "/start_profile", params, args.timeout)
-        print(f"start_profile {name} -> {status} {body[:120]}")
-        meta.setdefault("workers", {})[name] = {"url": url, "status": status, "params": params}
-    time.sleep(0.5)
-
     if args.prompt_file:
         with open(args.prompt_file) as prompt_file:
             prompt = prompt_file.read()
@@ -116,6 +108,32 @@ def main():
             "temperature": args.temperature,
         },
     }
+    workers = dict(item.split("=", 1) for item in args.worker) or {"": args.base_url}
+    if args.warmup_steps < 0:
+        ap.error("warmup steps must be nonnegative")
+    if args.warmup_steps:
+        warmup = prompt
+        if args.warmup_prompt_file:
+            with open(args.warmup_prompt_file) as stream:
+                warmup = stream.read()
+        # A joint capture needs one representative prefill and enough decode steps.
+        params = dict(gen_payload["sampling_params"], max_new_tokens=max(args.max_new_tokens, args.warmup_steps + 1))
+        _, body = post(args.base_url, "/generate", {"text": warmup, "sampling_params": params}, args.timeout)
+        info = json.loads(body)["meta_info"]
+        meta["warmup"] = {key: info.get(key) for key in ("prompt_tokens", "completion_tokens", "cached_tokens")}
+        meta["warmup"]["steps"] = args.warmup_steps
+        meta["flush"] = {name: post(url, "/flush_cache?timeout=30", {}, args.timeout)[0]
+                         for name, url in workers.items()}
+
+    for name, url in workers.items():
+        directory = os.path.join(args.out_dir, name)
+        os.makedirs(directory, exist_ok=True)
+        params = dict(start_payload, output_dir=os.path.abspath(directory))
+        status, body = post(url, "/start_profile", params, args.timeout)
+        print(f"start_profile {name} -> {status} {body[:120]}")
+        meta.setdefault("workers", {})[name] = {"url": url, "status": status, "params": params}
+    time.sleep(0.5)
+
     t0 = time.time()
     status, body = post(args.base_url, "/generate", gen_payload, args.timeout)
     elapsed = time.time() - t0
@@ -123,11 +141,18 @@ def main():
     meta.update({"generate_status": status, "generate_seconds": round(elapsed, 3),
                  "prompt_chars": len(prompt), "max_new_tokens": args.max_new_tokens})
     try:
-        parsed = json.loads(body)
-        meta["prompt_tokens"] = parsed.get("meta_info", {}).get("prompt_tokens")
-        meta["completion_tokens"] = parsed.get("meta_info", {}).get("completion_tokens")
-    except Exception:
-        pass
+        info = json.loads(body).get("meta_info", {})
+    except (ValueError, AttributeError):
+        info = {}
+    meta["prompt_tokens"] = info.get("prompt_tokens")
+    meta["completion_tokens"] = info.get("completion_tokens")
+
+    if "warmup" in meta:
+        warm = meta["warmup"]
+        if all(d.get(k) is not None for d in (info, warm) for k in ("prompt_tokens", "completion_tokens")):
+            meta["warmup_shape_match"] = (info["prompt_tokens"] == warm["prompt_tokens"]
+                                          and warm["completion_tokens"] >= info["completion_tokens"])
+        meta["cached_tokens"] = info.get("cached_tokens")
 
     time.sleep(2)
     if not args.no_stop:

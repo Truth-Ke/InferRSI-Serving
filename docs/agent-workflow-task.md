@@ -1,5 +1,7 @@
 # Claude Code workflow acceptance task
 
+> Historical fixture for its recorded revision. For new acceptance start a fresh session, run scripts/update-claude.sh first and follow AGENTS.md and the current stage Skill. Old bridges without --stage, packaged GSM8K data and review inputs cannot run the current workflow. Historical outputs lack the new accuracy checkpoints.
+
 Review this project as a read-only evaluator. Start with README.md and .agents/skills/serving-optimization/SKILL.md. Read the corresponding stage file only when you reach that stage. Map the documented workflow to the actual optimize CLI, measurement and reporting code. Use the existing Qwen3-30B evidence in runs/qwen30 to exercise the decisions. Do not open SSH credentials, run GPU jobs, write files, or read unrelated host directories.
 
 1. Establish baseline provenance and actual L1 evidence including the 200k request.

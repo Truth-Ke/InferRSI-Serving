@@ -1,6 +1,8 @@
 """Bridge the Phase 1 deployment to the bundled eager inventory scripts."""
 
 import argparse
+import copy
+from collections import Counter
 import json
 import signal
 import subprocess
@@ -51,7 +53,8 @@ def capture(task, candidate, output: Path, options):
                     argv.append(flag)
             service["argv"] = argv
 
-    base, processes, entry = prepare_deployment(task, candidate, output, profile_flags=configure)
+    deployment_candidate = copy.deepcopy(candidate)
+    base, processes, entry, source_info = prepare_deployment(task, candidate, output, profile_flags=configure)
     workers = [service for service in processes if service["name"] != "router"]
     if candidate["kind"] == "replicas":
         worker = workers[options.get("replica_index", 0)]
@@ -63,14 +66,15 @@ def capture(task, candidate, output: Path, options):
         "--out-dir", str(traces), "--profile-id", "inventory", "--num-steps", str(steps),
         "--max-new-tokens", str(options.get("max_new_tokens", steps + 5)),
     ]
-    for key in ("prompt_file", "prompt_reps", "timeout"):
+    for key in ("prompt_file", "prompt_reps", "warmup_prompt_file", "warmup_steps", "timeout"):
         if key in options:
             command.extend(["--" + key.replace("_", "-"), str(options[key])])
     for worker in workers:
         command.extend(["--worker", f'{worker["name"]}=http://127.0.0.1:{worker["port"]}'])
     cleanup = {}
     record = {"candidate": candidate.get("id"), "mode": mode, "command": command,
-              "model": task["model"], "gpus": task["gpus"], "cleanup": cleanup, "failure": None}
+              "deployment_candidate": deployment_candidate, "source_info": source_info,
+              "model": task["model"], "sglang_source": task.get("sglang_source"), "gpus": task["gpus"], "cleanup": cleanup, "failure": None}
     old_handler = signal.signal(signal.SIGTERM, _interrupt)
     try:
         with deployment(processes, output, task.get("ready_timeout", 2400), cleanup):
@@ -99,6 +103,8 @@ def parse_capture(output):
     meta = json.loads((traces / "inventory.capture_meta.json").read_text())
     if not meta["trace_files_are_new"]:
         raise ValueError("capture produced no new trace")
+    capture_path = output / "capture.json"
+    mode = json.loads(capture_path.read_text())["mode"] if capture_path.exists() else "eager"
     tp_sizes = {}
     deployment_path = output / "deployment.json"
     if deployment_path.exists():
@@ -121,7 +127,7 @@ def parse_capture(output):
         directory.mkdir(parents=True, exist_ok=True)
         with (directory / "parse.log").open("w") as log:
             subprocess.run([sys.executable, str(SCRIPTS / "parse_trace.py"), *paths,
-                            "--out-dir", directory, "--top", "0"],
+                            "--worker", worker, "--mode", mode, "--out-dir", directory, "--top", "0"],
                            stdout=log, stderr=subprocess.STDOUT, check=True)
         rows = json.loads((directory / "op_inventory.json").read_text())
         ranks = {rank_of(str(path)) for path in paths}
@@ -130,6 +136,8 @@ def parse_capture(output):
         expected = {(rank, stage) for rank in ranks for stage in required}
         observed = {(row["rank"], row["phase"]) for row in rows}
         summary[worker] = {
+            "work_kinds": dict(Counter(row["work_kind"] for row in rows)),
+            "warmup_shape_match": meta.get("warmup_shape_match"),
             "rows": len(rows), "calls": sum(row["calls"] for row in rows),
             "missing": [f"TP{rank}:{phase}" for rank, phase in sorted(expected - observed)],
             "path": str(directory / "op_inventory.json"),

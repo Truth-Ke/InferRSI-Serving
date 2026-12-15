@@ -67,6 +67,7 @@ python scripts/parse_trace.py runs/qwen3/base/traces/*.trace.json.gz \
 
 # 5) 静态看 env 变量被谁读
 python scripts/scan_env_gates.py --env-var SGLANG_FORCE_FUSED_OP_BACKEND \
+  --inventory runs/qwen3/base/inventory/op_inventory.json --ids "$observed_id" \
   --source-root /opt/conda/lib/python3.10/site-packages/sglang \
   --defaults-file /opt/conda/lib/python3.10/site-packages/sglang/srt/environ.py \
   --out runs/qwen3/env_gates

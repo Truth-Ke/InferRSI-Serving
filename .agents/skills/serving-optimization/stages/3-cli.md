@@ -9,3 +9,7 @@ Use target-version help and a measured workload bottleneck to choose a small cha
 Example: short-test a chunk size supported by the selected model. If the results are close or cross the SLA boundary, add representative samples. If the remaining time is needed to verify the deployment, carry forward the last strong setting.
 
 Use the previous working deployment and its complete environment. Consider role-specific overrides for heterogeneous deployments. Focus on measured queue, prefill or memory pressure. Treat a single unsuccessful value as evidence about that configuration only.
+
+Measure at least two distinct effective server configurations with `trial --stage cli`, L1 and comparable L2. At least one must address the binding SLA or throughput constraint. Two justified nondefault values of one knob qualify. Client pressure changes do not count. Example: skip a duplicate admission default and compare two binding limits against the parent, adopting a TPOT improvement only after checking queue delay and throughput.
+
+Preserve the selected path and all worker overrides. Return graph mode, implementation family, speculation or role changes to Phase 1 as independent alternatives. If unaffordable list them as untested. Add `--checkpoint` for the winner and check [GSM8K](accuracy.md) even if no change survives. Hand off its full deployment, baseline reference and formal points.

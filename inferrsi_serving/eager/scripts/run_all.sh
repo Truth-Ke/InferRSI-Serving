@@ -16,7 +16,7 @@
 #   BASE_ENV="K=V K2=V2"        env overrides for the baseline server
 #   VARIANT_ENV="K=V"           env overrides for the A/B server (enables diff)
 #   VARIANT_PORT=30001
-#   ENV_VAR=SGLANG_FOO          env var to scan statically
+#   ENV_VAR=SGLANG_FOO ENV_IDS="1 2"          env var to scan statically
 #   SRC_ROOT=/path/to/sglang    source tree to scan
 #   DEFAULTS_FILE=$SRC_ROOT/srt/environ.py
 #   SKIP_VARIANT=1              only capture the baseline
@@ -24,7 +24,7 @@
 # Example:
 #   MODEL=/model2/Qwen3-8B OUT=runs/qwen3 GPU=0 PORT=30000 \
 #   VARIANT_ENV="SGLANG_FORCE_FUSED_OP_BACKEND=torch" \
-#   ENV_VAR=SGLANG_FORCE_FUSED_OP_BACKEND SRC_ROOT=/opt/conda/.../sglang \
+#   ENV_VAR=SGLANG_FORCE_FUSED_OP_BACKEND ENV_IDS="1" SRC_ROOT=/opt/conda/.../sglang \
 #   bash scripts/run_all.sh
 set -euo pipefail
 
@@ -100,7 +100,9 @@ fi
 
 ENV_ARG=()
 if [ -n "${ENV_VAR:-}" ] && [ -n "${SRC_ROOT:-}" ]; then
-  "$PYTHON" "$HERE/scan_env_gates.py" --env-var "$ENV_VAR" --source-root "$SRC_ROOT" \
+  read -ra ids <<< "${ENV_IDS:?set ENV_IDS to observed baseline IDs}"
+  "$PYTHON" "$HERE/scan_env_gates.py" --inventory "$BASE_DIR/inventory/op_inventory.json" --ids "${ids[@]}" \
+    --env-var "$ENV_VAR" --source-root "$SRC_ROOT" \
     --defaults-file "${DEFAULTS_FILE:-}" --out "$OUT/env_gates"
   ENV_ARG=(--env-report "$OUT/env_gates/env_gates.json")
 fi

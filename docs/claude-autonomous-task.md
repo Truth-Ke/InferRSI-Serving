@@ -1,5 +1,7 @@
 # Autonomous acceptance on MetaX
 
+> Historical fixture for its recorded revision. For new acceptance start a fresh session, run scripts/update-claude.sh first and follow AGENTS.md and the current stage Skill. Old bridges without --stage, packaged GSM8K data and review inputs cannot run the current workflow. Historical outputs lack the new accuracy checkpoints.
+
 Install the project first with the exact command below and verify the installed CLI. Then perform the entire optimization yourself. The operator has supplied no candidate list. Your job is to investigate, choose the workload and candidates, execute each stage, read real measurements, adapt, and deliver an L3 conclusion. Do not finish after an install, a probe, a proposed plan, or an L2 result.
 
 Run these commands from the project root:

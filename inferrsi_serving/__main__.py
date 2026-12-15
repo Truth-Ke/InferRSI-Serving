@@ -11,7 +11,9 @@ from ._commands import probe_command
 from ._metax import _mx_smi_records, inspect_runtime
 from ._metax_demo import resolve_sglang_source, verify_target_python
 from ._records import atomic_write_json
+from .accuracy import assess, accepted
 from .benchmark import recommend
+from .coverage import validate_stage
 from .workflow import run_trial
 from .optimize import optimize
 
@@ -68,12 +70,16 @@ print(json.dumps(packages))
     return target
 
 
-def report(task, root):
+def read_trials(root):
     trials = [
         {"path": str(path), **read(path)}
         for path in sorted(root.glob("*/trial.json"))
     ]
-    return recommend(task, trials)
+    return sorted(trials, key=lambda t: t.get("finished_at", 0))
+
+
+def report(task, root):
+    return recommend(task, read_trials(root))
 
 
 def environment_history(roots, model):
@@ -87,11 +93,18 @@ def environment_history(roots, model):
             deployment = path.with_name("deployment.json")
             if task.get("model") != model or not deployment.is_file():
                 continue
+            if trial.get("stage") and trial["stage"] != "environment":
+                continue
+            if trial.get("checkpoint") and not trial["rows"] and not trial["failure"]:
+                continue
             config = read(deployment)
+            delta = {key for item in trial.get("configuration", {}).get("evidence", [])
+                     for key in item["env"]}
             overrides = {}
             for service in config["services"]:
                 changes = {key: value for key, value in service.get("overrides", {}).items()
-                           if key not in {"MACA_VISIBLE_DEVICES", "CUDA_VISIBLE_DEVICES"}}
+                           if key not in {"MACA_VISIBLE_DEVICES", "CUDA_VISIBLE_DEVICES"}
+                           and (not delta or key in delta)}
                 if changes:
                     overrides[service["name"]] = changes
             if not overrides:
@@ -165,6 +178,10 @@ def main():
     trial.add_argument("--task", required=True)
     trial.add_argument("--candidate", required=True)
     trial.add_argument("--scenarios")
+    trial.add_argument("--stage", required=True, choices=["baseline", "topology", "environment", "cli",
+                                           "final-baseline", "final-candidate"])
+    trial.add_argument("--checkpoint", action="store_true", help="run GSM8K after timing a stage winner")
+    trial.add_argument("--accuracy-only", action="store_true", help="restore a released stage winner for GSM8K")
     trial.add_argument("--output", type=Path, required=True)
     profile = commands.add_parser("profile", help="capture Phase 2 trace evidence")
     profile.add_argument("--task", required=True)
@@ -200,7 +217,23 @@ def main():
         elif args.command == "trial":
             task = read(args.task)
             scenarios = read(args.scenarios) if args.scenarios else task["acceptance_scenarios"]
-            result = run_trial(task, read(args.candidate), scenarios, args.output)
+            candidate = read(args.candidate)
+            if args.accuracy_only:
+                scenarios = []
+            stage = args.stage
+            if any(row["level"] == "L3" for row in scenarios) != stage.startswith("final-"):
+                raise ValueError("use L3 only for final stages")
+            if not args.accuracy_only and not any(row["level"] in {"L2", "L3"} for row in scenarios):
+                raise ValueError("stage trials need L2 or L3")
+            if args.accuracy_only and stage not in {"topology", "environment", "cli"}:
+                raise ValueError("restore a topology, environment or cli stage winner")
+            checkpoint = args.checkpoint or args.accuracy_only or stage in {"baseline", "final-baseline", "final-candidate"}
+            history = read_trials(args.output.parent)
+            directions = validate_stage(stage, task, candidate, history, args.accuracy_only)
+            result = run_trial(task, candidate, scenarios, args.output, stage=stage, checkpoint=checkpoint)
+            result["directions"] = directions
+            assess(result, history, args.output, run_trial)
+            atomic_write_json(args.output / "trial.json", result)
         elif args.command == "env-history":
             result = environment_history(args.runs, args.model)
             if args.summary:
@@ -226,11 +259,13 @@ def main():
     if args.command in {"trial", "profile"}:
         if result["failure"] or not result["cleanup_ok"]:
             return 2
+        if result.get("checkpoint") and not accepted(result):
+            return 1
         if any(worker["missing"] for worker in result.get("inventory", {}).values()):
             return 1
         if any(row["acceptance"] and row["status"] != "ok" for row in result.get("rows", [])):
             return 1
-    if args.command == "optimize" and result["status"] == "baseline_failed":
+    if args.command == "optimize" and result["status"] in {"baseline_failed", "accuracy_unresolved"}:
         return 2
     return 0
 

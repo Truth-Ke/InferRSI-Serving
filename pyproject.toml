@@ -16,4 +16,5 @@ inferrsi-serving = "inferrsi_serving.__main__:main"
 include = ["inferrsi_serving*"]
 
 [tool.setuptools.package-data]
+inferrsi_serving = ["data/gsm8k.json", "data/GSM8K-LICENSE"]
 "inferrsi_serving.eager" = ["SKILL.md", "scripts/run_all.sh"]

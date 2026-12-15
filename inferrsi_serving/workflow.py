@@ -5,6 +5,7 @@ import re
 import shlex
 import signal
 import subprocess
+import time
 import urllib.request
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
@@ -15,7 +16,7 @@ from ._metax_demo import (
     start_service, stop_service, verify_target_python, wait_ready,
 )
 from ._records import atomic_write_json
-from .benchmark import benchmark_command, last_result, normalize, with_functional_checks
+from .benchmark import timing_policy, benchmark_command, last_result, normalize, with_functional_checks
 
 
 @contextmanager
@@ -42,9 +43,12 @@ def deployment(processes, output, timeout, cleanup):
                 service["name"].startswith("prefill-") for service in processes
             )
             wait_ready(f"http://127.0.0.1:{port}", timeout, child, owner, port, pd_router=pd_router)
-        yield
-        for process, child, owner in running:
-            require_service(child, owner, process["port"])
+        def check_running():
+            for process, child, owner in running:
+                require_service(child, owner, process["port"])
+
+        yield check_running
+        check_running()
 
 
 def config_processes(task, candidate, base):
@@ -166,15 +170,20 @@ def prepare_deployment(task, candidate, output, *, profile_flags=None):
             if (probe["returncode"] != 0 or "no process found" not in probe["stdout"].lower()
                     or usage["returncode"] != 0 or not idle):
                 raise RuntimeError(f"GPU {gpu} is in use or its process state could not be verified")
+    source_info = {"origin": origin}
+    if Path(origin).is_file():
+        version = probe_command(["git", "-C", str(Path(origin).parent), "rev-parse", "HEAD"])
+        if version["returncode"] == 0:
+            source_info["revision"] = version["stdout"].strip()
     output = output.resolve()
     output.mkdir(parents=True, exist_ok=False)
     entry = f'http://127.0.0.1:{processes[-1]["port"]}'
     effective = [{key: val for key, val in item.items() if key != "environment"} for item in processes]
     atomic_write_json(output / "deployment.json", {
-        "kind": candidate["kind"], "sglang_origin": origin, "services": effective,
+        "kind": candidate["kind"], "sglang_origin": origin, "services": effective, "source_info": source_info,
         "sglang_source": str(source) if source else None, "entry": entry,
     })
-    return base, processes, entry
+    return base, processes, entry, source_info
 
 
 def flush_worker_caches(processes, flushed):
@@ -191,26 +200,41 @@ def flush_worker_caches(processes, flushed):
             raise RuntimeError(f"{service['name']} /flush_cache failed before timing: {exc}") from exc
 
 
-def run_trial(task, candidate, scenarios, output: Path):
-    baseline = "baseline_id" in task and candidate.get("id") == task["baseline_id"]
-    scenarios = with_functional_checks(task, scenarios, baseline=baseline)
-    if not scenarios:
+def run_trial(task, candidate, scenarios, output: Path, *, stage=None, checkpoint=False):
+    started = time.monotonic()
+    accuracy_only = checkpoint is True and not scenarios
+    baseline = stage == "baseline" or (
+        stage is None and "baseline_id" in task and candidate.get("id") == task["baseline_id"]
+    )
+    if not accuracy_only:
+        scenarios = with_functional_checks(task, scenarios, baseline=baseline)
+    if not scenarios and not accuracy_only:
         raise ValueError("provide at least one scenario")
     if any(item["level"] not in {"L1", "L2", "L3"} for item in scenarios):
         raise ValueError("scenario level must be L1, L2 or L3")
     if {"L2", "L3"} <= {point["level"] for point in scenarios}:
         raise ValueError("run L3 in a fresh deployment after L2")
+    if checkpoint:
+        from .gsm8k import protocol_settings
+        protocol_settings(task)
+    for point in scenarios:
+        timing_policy(point)
     # Run functional checks before any timing, preserving order within each level.
     scenarios = sorted(scenarios, key=lambda point: point["level"] != "L1")
     output = output.resolve()
-    base, processes, entry = prepare_deployment(task, candidate, output)
+    base, processes, entry, source_info = prepare_deployment(task, candidate, output)
+    base.pop("SGLANG_IS_IN_CI", None)
     rows = []
+    startup_seconds = None
+    accuracy = None
     flushed = {}
     cleanup = {}
     failure = None
     old_handler = signal.signal(signal.SIGTERM, _interrupt)
     try:
-        with deployment(processes, output, task.get("ready_timeout", 2400), cleanup):
+        launch = time.monotonic()
+        with deployment(processes, output, task.get("ready_timeout", 2400), cleanup) as check_running:
+            startup_seconds = round(time.monotonic() - launch, 3)
             for index, scenario in enumerate(scenarios):
                 if scenario["level"] != "L1" and any(
                     row["level"] == "L1" and row["status"] != "ok" and row["acceptance"]
@@ -220,11 +244,18 @@ def run_trial(task, candidate, scenarios, output: Path):
                 if (scenario["level"] != "L1" and rows and rows[-1]["level"] == "L1"
                         and task.get("flush_after_l1", bool(task.get("verification_checks")))):
                     flush_worker_caches(processes, flushed)
+                reset = {}
+                if "cache_mode" in scenario and scenario["level"] != "L1":
+                    if rows and rows[-1]["level"] == "L1" and flushed:
+                        reset = flushed
+                    else:
+                        flush_worker_caches(processes, reset)
                 path = output / f"benchmark-{index}.jsonl"
                 argv = benchmark_command(task["python"], task["model"], entry, scenario, path)
                 row = {
                     "scenario": scenario["name"], "level": scenario["level"],
                     "acceptance": scenario.get("acceptance", False),
+                    "timing": timing_policy(scenario), "reset_before_warmup": reset,
                     "raw": path.name, "command": shlex.join(argv), "workload": scenario,
                 }
                 try:
@@ -241,6 +272,19 @@ def run_trial(task, candidate, scenarios, output: Path):
                     row.update(status="failed", error=str(exc))
                 rows.append(row)
                 atomic_write_json(output / "results.json", rows)
+                if row["status"] == "failed" and check_running:
+                    check_running()
+            if callable(checkpoint):
+                checkpoint = checkpoint(rows)
+            timed = [r for r in rows if r["level"] != "L1"]
+            valid = any(r["status"] == "ok" for r in timed)
+            if any(r["level"] == "L3" for r in timed):
+                valid = all(r["status"] == "ok" for r in timed)
+            if checkpoint and (accuracy_only or valid):
+                from .gsm8k import evaluate
+                if check_running:
+                    check_running()
+                accuracy = evaluate(task, entry, output)
     except (Exception, SystemExit, KeyboardInterrupt) as exc:
         failure = str(exc) or type(exc).__name__
     finally:
@@ -248,6 +292,9 @@ def run_trial(task, candidate, scenarios, output: Path):
         cleaned = all(item["status"] == "completed" for item in cleanup.values())
         result = {"task": task, "candidate": candidate.get("id"), "rows": rows, "cleanup": cleanup,
                   "cleanup_ok": cleaned, "failure": failure, "flushed_after_l1": flushed}
+        result.update(stage=stage, checkpoint=checkpoint is True, configuration=candidate, source_info=source_info,
+                      accuracy=accuracy, startup_seconds=startup_seconds, elapsed_seconds=round(time.monotonic() - started, 3),
+                      finished_at=time.time())
         result["startup_evidence"] = {
             service["name"]: startup_evidence(output / (service["name"] + ".log"))
             for service in processes if service["name"] != "router"

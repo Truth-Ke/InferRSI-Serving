@@ -5,9 +5,9 @@ import time
 
 from ._records import atomic_write_json
 from .benchmark import recommend, with_functional_checks
+from .accuracy import accepted, assess
+from .coverage import STAGES, identity, env_evidence, check_cli, flags, coverage
 from .workflow import run_trial
-
-STAGES = ("topology", "environment", "cli")
 
 
 def _throughput_probe(task, probes):
@@ -26,6 +26,8 @@ def _throughput_probe(task, probes):
         if (point.get("backend", "sglang") == target.get("backend", "sglang")
                 and point.get("concurrency") == target.get("concurrency")
                 and point.get("request_rate") == target.get("request_rate")
+                and point.get("cache_mode", "warm") == target.get("cache_mode", "warm")
+                and point.get("warmup", 3) == target.get("warmup", 3)
                 and point.get("dataset_args") == target.get("dataset_args")):
             return point["name"]
     return points[0]["name"]
@@ -47,41 +49,53 @@ def environment_batches(proposals):
     The Agent has the source evidence for compatibility; Python only merges values.
     """
     batches = {}
-    ordered = []
     for item in proposals:
-        batch = item.get("batch")
-        if not batch:
-            ordered.append(item)
-            continue
-        if batch not in batches:
-            batches[batch] = dict(item, id=batch, env={})
-            ordered.append(batches[batch])
-        combined = batches[batch]
-        for field in ("parent", "role", "worker_args"):
-            if combined.get(field) != item.get(field):
-                raise ValueError(f"environment batch {batch} has inconsistent {field}")
-        for key, value in item["env"].items():
-            if key in combined["env"] and combined["env"][key] != value:
-                raise ValueError(f"environment batch {batch} conflicts on {key}")
-            combined["env"][key] = value
-    return ordered
+        name = item.get("batch") or item["id"]
+        if name in batches and not item.get("batch"):
+            raise ValueError(f"duplicate environment candidate: {name}")
+        batch = batches.setdefault(name, {"id": name, "changes": [], "evidence": []})
+        if item.get("worker_args"):
+            raise ValueError("keep server arguments fixed in Phase 2")
+        if batch["changes"] and batch.get("parent") != item.get("parent"):
+            raise ValueError(f"environment batch {name} has inconsistent parents")
+        if "parent" in item:
+            batch["parent"] = item["parent"]
+        if item.get("effective") is False:
+            batch["effective"] = False
+        if item.get("correctness") in {"failed", "unresolved"}:
+            batch["correctness"] = item["correctness"]
+        role = item.get("role")
+        for other_role, other_env in batch["changes"]:
+            if role is not None and other_role is not None and role != other_role:
+                continue
+            for key, value in item["env"].items():
+                if key in other_env and other_env[key] != value:
+                    raise ValueError(f"environment batch {name} conflicts on {key}")
+        batch["changes"].append((role, item["env"]))
+        batch["evidence"].extend(item.get("evidence", []))
+    return list(batches.values())
 
 
 def _increment(parent, proposal):
-    """Apply overrides only to the intended workers, preserving the measured parent."""
+    """Apply the full role-specific delta to a copy of the working parent."""
     candidate = copy.deepcopy(parent)
     candidate["id"] = proposal["id"]
-    role = proposal.get("role")
-    workers = [worker for worker in candidate["workers"]
-               if role is None or worker.get("role", "worker") == role]
-    if not workers:
-        raise ValueError(f"no deployment worker matches role {role!r}")
-    for worker in workers:
-        if proposal.get("env"):
-            worker["env"] = worker.get("env", {}) | proposal["env"]
-        args = proposal.get("worker_args", [])
-        if args:
-            worker.setdefault("args", []).extend(args)
+    candidate["parent"] = parent["id"]
+    candidate["evidence"] = proposal.get("evidence", [])
+    if "correctness" in proposal:
+        candidate["correctness"] = proposal["correctness"]
+    if "changes" not in proposal and proposal.get("env"):
+        raise ValueError("keep environment fixed in Phase 3")
+    for role, changes in proposal.get("changes", [(proposal.get("role"), {})]):
+        targets = [w for w in candidate["workers"] if role is None or w.get("role", "worker") == role]
+        if not targets:
+            raise ValueError(f"no deployment worker matches role {role!r}")
+        for worker in targets:
+            if changes:
+                worker["env"] = worker.get("env", {}) | changes
+            if proposal.get("worker_args"):
+                merged = flags(worker.get("args", [])) | flags(proposal["worker_args"])
+                worker["args"] = [part for key, values in merged.items() for part in (key, *values)]
     return candidate
 
 
@@ -102,6 +116,9 @@ def optimize(task, plan, root, *, measure=run_trial):
     final_points = with_functional_checks(task, final_points)
     baseline_points = with_functional_checks(task, plan["probes"], baseline=True)
     batches = environment_batches(plan.get("environment", []))
+    repeats = plan.get("final_repeats", 1)
+    if repeats < 1:
+        raise ValueError("final_repeats must be positive")
     root.mkdir(parents=True, exist_ok=False)
     atomic_write_json(root / "input.json", {"task": task, "plan": plan})
     started = time.monotonic()
@@ -113,77 +130,153 @@ def optimize(task, plan, root, *, measure=run_trial):
     baseline = plan["baseline"]
 
     def handoff(stage, candidate_id, reason):
-        progress.append({"stage": stage, "candidate": candidate_id, "reason": reason})
+        progress.append({"stage": stage, "candidate": candidate_id, "reason": reason,
+                         "coverage": coverage(trials, task)})
         atomic_write_json(root / "progress.json", progress)
 
-    def trial(candidate, scenarios, phase):
+    def trial(candidate, scenarios, phase, checkpoint=False, directions=None):
         output = root / f"{len(trials):02d}-{phase}"
         try:
-            result = measure(task, candidate, scenarios, output)
+            result = measure(task, candidate, scenarios, output, stage=phase, checkpoint=checkpoint)
         except ValueError as exc:
-            # Rejected launch configuration reserves no processes.
             output.mkdir(exist_ok=True)
-            result = {"task": task, "candidate": candidate["id"], "rows": [],
-                      "cleanup_ok": True, "failure": str(exc)}
-            atomic_write_json(output / "trial.json", result)
-        trials.append({"path": str(output / "trial.json"), **result})
+            result = {"task": task, "candidate": candidate["id"], "stage": phase, "rows": [],
+                      "configuration": candidate, "cleanup_ok": True, "failure": str(exc)}
+        output.mkdir(exist_ok=True)
+        result["directions"] = directions or []
         if not result["cleanup_ok"] or result["failure"] == "KeyboardInterrupt":
             raise RuntimeError(f"optimization interrupted at {output}")
+        assess(result, trials, output, measure)
+        atomic_write_json(output / "trial.json", result)
+        trials.append({"path": str(output / "trial.json"), **result})
         observed = {r["scenario"]: r["status"] for r in result["rows"]}
         usable = not result["failure"] and all(
             observed.get(s["name"]) == "ok" for s in scenarios
             if s["level"] == "L1" and s.get("acceptance")
         )
-        if not usable:
+        if candidate.get("correctness") in {"failed", "unresolved"}:
+            usable = False
+        if not usable or (result.get("checkpoint") and not accepted(result)):
             failed.add(candidate["id"])
+            usable = False
         return result, usable
 
-    result, usable = trial(baseline, baseline_points, "baseline")
-    if not usable:
-        handoff("baseline", baseline["id"], "no usable baseline")
+    result, usable = trial(baseline, baseline_points, "baseline", True)
+    if not usable or not accepted(result) or _score(result, probes, throughput_point)[1] <= 0:
+        handoff("baseline", baseline["id"], "baseline needs L1, comparable L2 and complete GSM8K")
         return {"status": "baseline_failed", "trials": trials}
     configurations[baseline["id"]] = baseline
     best = baseline
     best_score = _score(result, probes, throughput_point)
+    seen = {identity(baseline)}
+    paths = {identity(baseline, path_only=True)}
     ranked = []
     handoff("baseline", best["id"], f"measured using {throughput_point}")
 
-    for phase in STAGES:
+    # Estimate from wall time for a full deployment, never sum concurrent PD workers.
+    accuracy_cost = result["accuracy"]["seconds"]
+    launch_cost = max(0, result.get("elapsed_seconds", 0) - accuracy_cost)
+    for stage_index, phase in enumerate(STAGES):
         before = len(trials)
+        previous, previous_score = best, best_score
+        if phase == "environment":
+            frozen = best
+            frozen_source = trials[-1].get("source_info")
         proposals = batches if phase == "environment" else plan.get(phase, [])
         reason = "proposals exhausted" if proposals else "no proposals"
-        for proposal in proposals:
-            if time.monotonic() - started >= search_seconds:
-                reason = "search budget reached"
+        checked = None
+        for index, proposal in enumerate(proposals):
+            elapsed = time.monotonic() - started
+            reserve = (len(STAGES) - stage_index) * accuracy_cost + 2 * repeats * (launch_cost + accuracy_cost)
+            if elapsed + reserve + launch_cost >= search_seconds:
+                reason = "remaining budget reserved for checkpoints and Final"
                 break
             parent = proposal.get("parent", best["id"])
             name = proposal["id"]
             if name in configurations or name in failed:
                 raise ValueError(f"duplicate candidate ID: {name}")
+            if proposal.get("correctness") in {"failed", "unresolved"}:
+                failed.add(name)
+                handoff(phase, name, "correctness failed or unresolved")
+                continue
             if parent in failed:
                 failed.add(name)
                 handoff(phase, name, "parent configuration failed")
                 continue
+            origin = configurations[parent]
+            candidate = proposal if phase == "topology" else _increment(origin, proposal)
+            directions = None
+            if phase == "environment":
+                try:
+                    directions = env_evidence(task, candidate, origin, frozen, frozen_source)
+                except (OSError, KeyError, ValueError) as exc:
+                    failed.add(name)
+                    handoff(phase, name, f"excluded before launch: {exc}")
+                    continue
+            if phase == "cli":
+                check_cli(previous, candidate)
+            key = identity(candidate)
+            same_path = phase == "topology" and identity(candidate, path_only=True) in paths
+            if key in seen or same_path or proposal.get("effective") is False:
+                failed.add(name)
+                handoff(phase, name, "duplicate or ineffective deployment")
+                continue
+            seen.add(key)
             if phase == "topology":
-                candidate = proposal
-            else:
-                candidate = _increment(configurations[parent], proposal)
+                paths.add(identity(candidate, path_only=True))
             configurations[name] = candidate
-            result, usable = trial(candidate, probes, phase)
+            # Keep the service up if the last probe wins, otherwise restore the winner once.
+            def wins(rows):
+                score = _score({"rows": rows}, probes, throughput_point)
+                return score[1] > 0 and score > best_score
+
+            checkpoint = wins if index + 1 == len(proposals) else False
+            result, usable = trial(candidate, probes, phase, checkpoint, directions)
             if usable:
                 score = _score(result, probes, throughput_point)
                 if score[1] > 0:
                     ranked.append((score, candidate))
-                if score > best_score:
+                    launch_cost = max(launch_cost, result.get("elapsed_seconds", 0)
+                                      - (result.get("accuracy") or {}).get("seconds", 0))
+                if score[1] > 0 and score > best_score:
                     best, best_score = candidate, score
-        handoff(phase, best["id"], f"{len(trials) - before} attempts, {reason}")
+                    checked = result if accepted(result) else None
+        attempts = len(trials) - before
+        if attempts == 0 and proposals and reason == "proposals exhausted":
+            reason = "no eligible changes, see candidate exclusions"
+        if checked is None:
+            checked, _ = trial(best, [], phase, True)
+        if not accepted(checked):
+            if best is previous:
+                handoff(phase, best["id"], "winner accuracy unresolved")
+                return {"status": "accuracy_unresolved", "trials": trials}
+            best, best_score = previous, previous_score
+            reason = "accuracy rollback"
+            checked, _ = trial(best, [], phase, True)
+            if not accepted(checked):
+                handoff(phase, best["id"], "rollback accuracy unresolved")
+                return {"status": "accuracy_unresolved", "trials": trials}
+        accuracy_cost = max(accuracy_cost, checked["accuracy"]["seconds"])
+        handoff(phase, best["id"], f"{attempts} attempts, {reason}")
 
-    trial(baseline, final_points, "final-baseline")
     ranked.sort(key=lambda entry: entry[0], reverse=True)
-    for _, candidate in ranked[:plan.get("final_candidates", 2)]:
-        _, usable = trial(candidate, final_points, "final-candidate")
-        if usable and recommend(task, [trials[-1]])["best"]:
+    finalists = [candidate for _, candidate in ranked if candidate["id"] not in failed]
+    # Use AB, BA for repeat pairs. Keep unsuccessful attempts in the report.
+    trial(baseline, final_points, "final-baseline", True)
+    selected = None
+    for candidate in finalists[:plan.get("final_candidates")]:
+        result, usable = trial(candidate, final_points, "final-candidate", True)
+        if usable and all(row["metrics"].get("sla_passed") for row in result["rows"] if row["level"] == "L3"):
+            selected = candidate
             break
+        if time.monotonic() - started + (2 * repeats - 1) * (launch_cost + accuracy_cost) > search_seconds:
+            break
+    pair = [(baseline, "final-baseline")]
+    if selected:
+        pair.append((selected, "final-candidate"))
+    for index in range(1, repeats):
+        for candidate, stage in (reversed(pair) if index % 2 else pair):
+            trial(candidate, final_points, stage, True)
     result = recommend(task, trials)
     selection = result["best"]
     handoff("final", selection["candidate"] if selection else None, result["status"])

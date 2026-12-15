@@ -20,6 +20,13 @@ import shlex
 import time
 from pathlib import Path
 
+if __package__:
+    from .parse_trace import is_steady, load_inventory, norm_stack, work_kind
+    from .scan_env_gates import binding, eligible
+else:
+    from parse_trace import is_steady, load_inventory, norm_stack, work_kind
+    from scan_env_gates import binding, eligible
+
 
 def family(kernel: str) -> str:
     k = re.sub(r"^void\s+", "", kernel.strip()).split("<")[0]
@@ -34,12 +41,18 @@ def table(headers, rows):
     return "\n".join(out)
 
 
-def check_attribution(rows, groups, *, review=False):
+def by_id(groups):
+    return {i: group for group in groups for i in group["ids"]}
+
+
+def check_attribution(rows, groups, *, review=False, previous=None):
     """Reconcile independent investigations against one worker inventory."""
     counts = collections.Counter()
     unresolved = []
     for group in groups:
         ids = group["ids"]
+        if not ids:
+            raise ValueError("empty ID group")
         counts.update(ids)
         if review:
             if not group.get("review", "").strip():
@@ -53,6 +66,23 @@ def check_attribution(rows, groups, *, review=False):
     if expected != counts.keys() or duplicates:
         raise ValueError(f"missing={sorted(expected - counts.keys())}, "
                          f"unknown={sorted(counts.keys() - expected)}, duplicates={duplicates}")
+    inventory = {row["id"]: row for row in rows}
+    parents = by_id(previous) if previous is not None else None
+    for group in groups:
+        ids = group["ids"]
+        if parents and any(parents[i] is not parents[ids[0]] for i in ids):
+            raise ValueError(f"review crosses evidence groups at ID {ids[0]}, split the finding")
+        sites = set()
+        for i in ids:
+            row = inventory[i]
+            for key in ("worker", "phase"):
+                if key in group and group[key] != row.get(key):
+                    raise ValueError(f"{key} mismatch for ID {i}")
+            sites.add((row.get("worker"), row.get("phase"), work_kind(row),
+                       norm_stack(row.get("stack", "")), row.get("code_leaf"),
+                       row.get("code_layer"), row.get("code_model")))
+        if len(sites) > 1:
+            raise ValueError(f"mixed worker, phase, work or caller in IDs {ids[:8]}, split the group")
     return sorted(unresolved)
 
 
@@ -69,10 +99,11 @@ def main():
     ap.add_argument("--top", type=int, default=20)
     args = ap.parse_args()
 
-    if args.peer_review or args.lead_review:
-        if not (args.attribution and args.peer_review and args.lead_review):
-            ap.error("review coverage needs --attribution, --peer-review and --lead-review")
-    rows = json.load(open(args.inventory))
+    if args.lead_review and not args.peer_review:
+        ap.error("lead review needs the complete peer review")
+    if args.peer_review and not args.attribution:
+        ap.error("peer review needs the complete attribution")
+    rows = load_inventory(args.inventory)
     md = [f"# {args.title}", "", f"Generated: {time.strftime('%Y-%m-%d %H:%M:%S')}", ""]
 
     if args.attribution:
@@ -85,12 +116,28 @@ def main():
         print(summary)
         md += [summary, ""]
     if args.peer_review:
+        previous = groups
+        reviews = []
         for label, path in [("Peer", args.peer_review), ("Lead", args.lead_review)]:
-            with open(path) as stream:
-                check_attribution(rows, json.load(stream), review=True)
-            line = f"{label} review ID coverage: {len(rows)}/{len(rows)} ({path})"
+            if not path:
+                break
+            findings = json.loads(Path(path).read_text())
+            check_attribution(rows, findings, review=True, previous=previous)
+            previous = findings
+            reviews.append(by_id(findings))
+            line = f"{label} review ID coverage: {len(rows)}/{len(rows)} in {len(findings)} groups ({path})"
             print(line)
             md += [line, ""]
+        original = by_id(groups)
+        peer = reviews[0]
+        lead = reviews[1] if args.lead_review else None
+        merged = []
+        for finding in findings:
+            i = finding["ids"][0]
+            source = original[i]
+            merged.append([finding["ids"], source.get("source", ""),
+                           source.get("unresolved") or source["evidence"], peer[i]["review"], lead[i]["review"] if lead else "pending"])
+        md += [table(["IDs", "Source", "Evidence or gap", "Peer", "Lead"], merged), ""]
     phases = collections.Counter(r["phase"] for r in rows)
     md += ["## 1. Capture summary", "",
            table(["phase", "inventory rows", "kernel calls"],
@@ -111,23 +158,30 @@ def main():
                        {gpu: spans["busy_us"] for gpu, spans in info["devices"].items()},
                        {gpu: spans["sum_us"] for gpu, spans in info["devices"].items()}]
                       for name, info in activity.items()]), ""]
+    steady = [r for r in rows if is_steady(r)]
+    md += [f"Potential steady rows {len(steady)}/{len(rows)}. Explicit first-use work and unknowns "
+           "remain in the full inventory. Only Eager stacks support environment research.", ""]
     families = collections.Counter()
-    for r in rows:
+    for r in steady:
         families[(r["phase"], family(r["gpu_kernel"]))] += int(r["calls"])
-    md += ["Top kernel families by call count:", "",
+    md += ["Top steady kernel families by call count:", "",
            table(["phase", "kernel family", "calls"],
                  [[p, k, c] for (p, k), c in families.most_common(args.top)]), ""]
 
-    md += ["## 2. Operators by phase", ""]
+    md += ["## 2. Potential steady operators by phase", ""]
     for phase in phases:
-        sel = [r for r in rows if r["phase"] == phase]
+        sel = [r for r in steady if r["phase"] == phase]
         sel.sort(key=lambda r: -float(r["gpu_us"]))
         md += [f"### {phase}", "",
-               table(["GPU us", "calls", "cpu op", "kernel", "input dims", "code leaf", "code model"],
-                     [[r["gpu_us"], r["calls"], f"`{r['cpu_op']}`", f"`{r['gpu_kernel'][:90]}`",
+               table(["ID", "rank", "GPU us", "calls", "cpu op", "kernel", "input dims", "code leaf", "code model"],
+                     [[r["id"], r["rank"], r["gpu_us"], r["calls"], f"`{r['cpu_op']}`", f"`{r['gpu_kernel'][:90]}`",
                        f"`{r['input_dims'][:70]}`", f"`{r['code_leaf']}`", f"`{r['code_model']}`"]
                       for r in sel[:args.top]]), ""]
 
+    md += ["### Full inventory", "",
+           table(["worker", "phase", "rank", "ID", "work", "calls", "GPU us", "kernel", "dims", "stack", "marker"],
+                 [[r["worker"], r["phase"], r["rank"], r["id"], r["work_kind"], r["calls"], r["gpu_us"],
+                   r["gpu_kernel"], r["input_dims"], r["stack"], r.get("work_frame", "")] for r in rows]), ""]
     sites = collections.defaultdict(list)
     for r in rows:
         if r.get("code_leaf"):
@@ -153,11 +207,15 @@ def main():
                           for d in sel[:args.top]]), ""]
 
     if args.env_report:
-        md += ["## 5. Environment-variable reads", ""]
+        md += ["## 5. Named references to verify", ""]
+        evidence = {r["id"]: binding(r) for r in rows if eligible(r)}
         for path in args.env_report:
             data = json.load(open(path))
             for var, info in data.items():
-                md += [f"### `{var}`", ""]
+                refs = info.get("evidence")
+                if not refs or any(evidence.get(ref["id"]) != ref for ref in refs):
+                    ap.error(f"{var} lacks matching steady Eager evidence")
+                md += [f"### `{var}`", "", f"Eager evidence `{refs}`", ""]
                 if info.get("default"):
                     d = info["default"]
                     md += [f"Declared default: `{d['kind']}({d['value']})` (line {d['line']}).", ""]
@@ -167,6 +225,11 @@ def main():
 
     md += ["## 6. Capture scope and limitations", ""]
     root = folder.parent.parent
+    meta_path = root / "traces" / "inventory.capture_meta.json"
+    if folder.parent.name == "inventory" and meta_path.is_file():
+        meta = json.loads(meta_path.read_text())
+        md += [f"Warmup covers capture token lengths: {meta.get('warmup_shape_match', 'unknown')}. "
+               f"Cached tokens: {meta.get('cached_tokens', 'unknown')}.", ""]
     if folder.parent.name == "inventory" and (root / "capture.json").is_file():
         capture = json.loads((root / "capture.json").read_text())
         md += [f"Model `{capture.get('model')}`, mode `{capture.get('mode')}`, worker `{folder.name}`.",

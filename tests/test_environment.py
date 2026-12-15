@@ -7,6 +7,7 @@ import unittest
 
 from inferrsi_serving.__main__ import environment_summary
 from inferrsi_serving.optimize import optimize
+from serving_fixtures import deployment, measured, profile, score
 
 
 class EnvironmentTests(unittest.TestCase):
@@ -51,10 +52,10 @@ class EnvironmentTests(unittest.TestCase):
         self.assertEqual(history[0]["points"][0]["status"], "failed")
 
     def test_compatible_env_changes_share_one_trial_and_one_restart(self):
-        task = {"acceptance_scenarios": [{"name": "formal", "level": "L3", "acceptance": True}],
+        task = {"acceptance_scenarios": [{"name": "formal", "level": "L3", "acceptance": True, "requests": 10, "concurrency": 1, "dataset_args": []}],
                 "throughput_scenario": "formal"}
-        plan = {"baseline": {"id": "base", "workers": [{}]},
-                "probes": [{"name": "load", "level": "L2"}],
+        plan = {"baseline": deployment("base"),
+                "probes": [{"name": "load", "level": "L2", "requests": 3, "concurrency": 1, "dataset_args": []}],
                 "environment": [
                     {"batch": "combined", "env": {"A": "1"}},
                     {"batch": "combined", "env": {"B": "2"}},
@@ -68,18 +69,20 @@ class EnvironmentTests(unittest.TestCase):
                     "failure": None, "rows": []}
 
         with tempfile.TemporaryDirectory() as directory:
-            optimize(task, plan, Path(directory) / "run", measure=measure)
+            profile(Path(directory), plan, task)
+            optimize(task, plan, Path(directory) / "run", measure=measured(measure))
         self.assertEqual(calls, [("base", {}), ("combined", {"A": "1", "B": "2"}),
-                                 ("independent", {"C": "3"}), ("base", {})])
+                                 ("independent", {"C": "3"}), ("base", {}), ("combined", {"A": "1", "B": "2"})])
         plan["environment"][1]["env"] = {"A": "2"}
         with tempfile.TemporaryDirectory() as directory, self.assertRaisesRegex(ValueError, "conflicts"):
-            optimize(task, plan, Path(directory) / "run", measure=measure)
+            profile(Path(directory), plan, task)
+            optimize(task, plan, Path(directory) / "run", measure=measured(measure))
 
     def test_failed_env_batch_leaves_independent_direction_available(self):
-        formal = {"level": "L3", "name": "formal", "acceptance": True}
+        formal = {"name": "formal", "level": "L3", "acceptance": True, "requests": 10, "concurrency": 1, "dataset_args": []}
         task = {"throughput_scenario": "formal", "acceptance_scenarios": [formal]}
-        plan = {"baseline": {"id": "base", "workers": [{}]},
-                "probes": [{"name": "load", "level": "L2"}],
+        plan = {"baseline": deployment("base"),
+                "probes": [{"name": "load", "level": "L2", "requests": 3, "concurrency": 1, "dataset_args": []}],
                 "environment": [
                     {"id": "graph", "env": {"A": "1"}},
                     {"id": "dependent", "parent": "graph", "env": {"B": "1"}},
@@ -97,7 +100,8 @@ class EnvironmentTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "run"
-            optimize(task, plan, root, measure=measure)
+            profile(Path(directory), plan, task)
+            optimize(task, plan, root, measure=measured(measure))
             events = json.loads((root / "progress.json").read_text())
-        self.assertEqual(calls, ["base", "graph", "communication", "base"])
+        self.assertEqual(calls, ["base", "graph", "communication", "base", "communication"])
         self.assertIn("exhausted", events[-3]["reason"])

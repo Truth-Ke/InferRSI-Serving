@@ -1,3 +1,4 @@
+import contextlib
 import gzip
 import json
 import subprocess
@@ -8,10 +9,10 @@ from unittest.mock import MagicMock, patch
 from urllib.error import HTTPError
 from pathlib import Path
 
-from inferrsi_serving.eager.scripts.parse_trace import activity_stats, phase_of
+from inferrsi_serving.eager.scripts.parse_trace import activity_stats, is_steady, phase_of, work_kind
 from inferrsi_serving.eager.scripts.make_report import check_attribution
 from inferrsi_serving._metax_demo import wait_ready
-from inferrsi_serving.profile import eager_args, parse_capture
+from inferrsi_serving.profile import capture, eager_args, parse_capture
 from inferrsi_serving.eager.scripts.scan_env_gates import discover_readers, patterns_for, symbol_pattern
 
 
@@ -66,6 +67,65 @@ class ProfileTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r"missing=\[3\], unknown=\[4\], duplicates=\[1\]"):
             check_attribution(rows, groups)
 
+    def test_reviews_can_split_but_never_rejoin_groups(self):
+        rows = [{"id": i, "phase": "decode", "stack": "a.py:1:f"} for i in range(1, 4)]
+        attribution = [{"ids": [1, 2], "source": "a.py:1", "evidence": "gate"},
+                       {"ids": [3], "unresolved": "unknown implementation"}]
+        peer = [{"ids": [i], "review": "checked"} for i in range(1, 4)]
+        check_attribution(rows, peer, review=True, previous=attribution)
+        check_attribution(rows, peer, review=True, previous=peer)
+        merged = [{"ids": [1, 2], "review": "ok"}, peer[2]]
+        with self.assertRaisesRegex(ValueError, "crosses evidence groups"):
+            check_attribution(rows, merged, review=True, previous=peer)
+        with self.assertRaisesRegex(ValueError, "crosses evidence groups"):
+            check_attribution(rows, [{"ids": [1, 2, 3], "review": "all ok"}], review=True, previous=attribution)
+        for change in ({"phase": "prefill"}, {"stack": "a.py:2:g"}, {"worker": "other"}):
+            with self.assertRaisesRegex(ValueError, "mixed"):
+                check_attribution([rows[0], rows[1] | change, rows[2]], attribution)
+
+    def test_capture_snapshots_formal_candidate_before_configuration(self):
+        candidate = {"kind": "single", "id": "parent", "workers": [{"argv": ["formal"]}]}
+
+        def prepare(task, current, output, profile_flags):
+            current["workers"][0]["argv"].append("temporary")
+            return {}, [{"name": "worker-0", "port": 1234}], "entry", {}
+
+        with (tempfile.TemporaryDirectory() as tmp,
+              patch("inferrsi_serving.profile.prepare_deployment", prepare),
+              patch("inferrsi_serving.profile.deployment", return_value=contextlib.nullcontext()),
+              patch("inferrsi_serving.profile.subprocess.run"),
+              patch("inferrsi_serving.profile.parse_capture", return_value={})):
+            capture({"model": "m", "gpus": [0]}, candidate, Path(tmp), {})
+            result = json.loads((Path(tmp) / "capture.json").read_text())
+            self.assertEqual(result["deployment_candidate"]["workers"][0]["argv"], ["formal"])
+            self.assertEqual(result["candidate"], "parent")
+
+    def test_hidden_bench_frame_splits_identical_kernels(self):
+        common = ["ops.py:1:f"] * 10 + ["triton/runtime/autotuner.py(212): run"]
+        bench = "/usr/lib/python3.12/triton/testing.py(176): do_bench"
+        self.assertTrue(is_steady({"phase": "prefill", "stack": common[-1]}))
+        self.assertEqual(work_kind({"stack": bench}), "autotune")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            folder = root / "traces" / "worker-0"
+            folder.mkdir(parents=True)
+            trace = folder / "inventory-TP-0-EXTEND.trace.json"
+            events = []
+            for i, stack in enumerate([common, common + [bench]]):
+                events += [{"cat": "cpu_op", "name": "op", "ts": i, "args": {"stack": stack, "External id": i}},
+                           {"cat": "kernel", "name": "k", "ts": i, "dur": i + 1, "args": {"External id": i}}]
+            trace.write_text(json.dumps(events))
+            (root / "traces" / "inventory.capture_meta.json").write_text(json.dumps({
+                "workers": {"worker-0": {}, "decode-0": {}}, "trace_files_are_new": True,
+                "trace_files": ["worker-0/" + trace.name]}))
+            result = parse_capture(root)
+            self.assertEqual(result["decode-0"]["missing"], ["decode"])
+            rows = json.loads(Path(result["worker-0"]["path"]).read_text())
+            self.assertEqual([r["work_kind"] for r in rows], ["autotune", "compute"])
+            self.assertEqual(rows[0]["stack"], rows[1]["stack"])
+            self.assertEqual(rows[0]["work_frame"], bench)
+            self.assertEqual([r["id"] for r in rows if is_steady(r)], [2])
+
     def test_profile_isolated_from_deployment_and_replaces_both_selectors(self):
         args = ["serve", "--cuda-graph-backend-decode=auto", "--cuda-graph-backend-prefill",
                 "auto", "--tp-size", "2"]
@@ -77,25 +137,34 @@ class ProfileTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "a.py").write_text('x = get_bool_env_var(\n    "A", "false")\ny = envs.B.get()\n')
+            inv = root / "op_inventory.json"
+            inv.write_text(json.dumps([{"id": 1, "phase": "decode", "stack": "a.py:1:f", "rank": 0}]))
             subprocess.run([sys.executable, "-m", "inferrsi_serving.eager.scripts.scan_env_gates",
+                            "--inventory", str(inv), "--ids", "1",
                             "--source-root", tmp, "--out", tmp, "--env-var", "A", "--env-var", "B",
                             "--symbol", "get_bool_env_var"], check=True, stdout=subprocess.DEVNULL)
             results = json.loads((root / "env_gates.json").read_text())
+            self.assertEqual(results["A"]["evidence"],
+                             [{"worker": root.name, "phase": "decode", "rank": 0, "id": 1}])
             self.assertEqual({k: [h["line"] for h in v["hits"]] for k, v in results.items()},
                              {"A": [2], "B": [3], "symbol:get_bool_env_var": [1]})
 
-    def test_discovery_links_real_stack_and_production_sources(self):
+    def test_discovery_only_binds_observed_eager_functions(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)/"sglang"
+            root = Path(tmp) / "sglang"
             root.mkdir()
-            (root/"ops.py").write_text("if envs.MX_FAST.get(): pass")
-            (root/"other.py").write_text("envs.UNRELATED.get()")
-            production = root/"graph.py"
-            production.write_text('flag = getenv(\n "VENDOR_GRAPH")\nother = "NOT_AN_ENV"')
-            inv = root/"inv.json"
-            inv.write_text(json.dumps([{"id": 1, "stack": "sglang/ops.py(33): f <- missing.py:2:x"}]))
-            result = discover_readers([inv], [root], [production])
-            self.assertEqual(set(result["leads"]), {"MX_FAST", "VENDOR_GRAPH"})
+            (root / "ops.py").write_text(
+                'def f():\n    if envs.MX_FAST.get(): pass\n    return getenv(\n        "MX_ALT")\n'
+                'def graph():\n    return envs.UNRELATED.get()\n')
+            inv = root / "inv.json"
+            rows = [{"id": 1, "phase": "decode", "rank": 1, "stack": "sglang/ops.py(2): f <- missing.py:2:x"},
+                    {"id": 2, "phase": "decode", "stack": "ops.py:6:graph <- testing.py:1:do_bench"},
+                    {"id": 3, "phase": "decode", "stack": "ops.py:6:graph", "mode": "normal"}]
+            inv.write_text(json.dumps(rows))
+            result = discover_readers([inv], [root])
+            self.assertEqual(set(result["leads"]), {"MX_FAST", "MX_ALT"})
+            self.assertEqual(result["leads"]["MX_FAST"][0]["evidence"],
+                             [{"worker": root.name, "phase": "decode", "rank": 1, "id": 1}])
             self.assertEqual(result["missing"], ["missing.py"])
             self.assertTrue(symbol_pattern("_glue").search("self._glue.run(batch)"))
             self.assertFalse(symbol_pattern("_glue").search("self._glue_disabled"))
