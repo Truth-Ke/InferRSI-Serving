@@ -11,6 +11,7 @@ from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 from ._commands import probe_command
+from .coverage import SCHEDULING
 from ._metax_demo import (
     _OPENER, assert_port_free, parse_gpu_ids, require_service, resolve_sglang_source,
     start_service, stop_service, verify_target_python, wait_ready,
@@ -120,9 +121,10 @@ def startup_evidence(path):
     notices = []
     for line in lines:
         if "server_args=" in line:
-            for key, value in re.findall(r"'([a-z0-9_]+_backend)': '([^']+)'", line):
-                if key.startswith(("attention", "moe_", "disaggregation_", "prefill_attention", "decode_attention")):
-                    evidence[key] = value
+            for key, value in re.findall(r"'([a-z0-9_]+)': ('[^']*'|[^,} ]+)", line):
+                flag = "--" + key.replace("_", "-")
+                if key.endswith("_backend") or key.startswith("cuda_graph_backend_") or flag in SCHEDULING:
+                    evidence[key] = value.strip("'")
         elif re.search(r"all.?reduce.*(?:failed|falling back)", line, re.I):
             notice = line.split("] ")[-1][:240]
             if notice not in notices:
@@ -275,7 +277,9 @@ def run_trial(task, candidate, scenarios, output: Path, *, stage=None, checkpoin
                 if row["status"] == "failed" and check_running:
                     check_running()
             if callable(checkpoint):
-                checkpoint = checkpoint(rows)
+                startup = {service["name"]: startup_evidence(output / (service["name"] + ".log"))
+                           for service in processes if service["name"] != "router"}
+                checkpoint = checkpoint(rows, startup)
             timed = [r for r in rows if r["level"] != "L1"]
             valid = any(r["status"] == "ok" for r in timed)
             if any(r["level"] == "L3" for r in timed):

@@ -61,6 +61,8 @@ class EnvironmentTests(unittest.TestCase):
                     {"batch": "combined", "env": {"B": "2"}},
                     {"id": "independent", "parent": "base", "env": {"C": "3"}},
                 ]}
+        plan["limited_reasons"] = {"topology": "only base works with this fixture",
+                                   "environment": "one observed GEMM site", "cli": "fixed schedule"}
         calls = []
 
         def measure(task, candidate, scenarios, output):
@@ -88,6 +90,8 @@ class EnvironmentTests(unittest.TestCase):
                     {"id": "dependent", "parent": "graph", "env": {"B": "1"}},
                     {"id": "communication", "env": {"C": "1"}},
                 ]}
+        plan["limited_reasons"] = {"topology": "only base works with this fixture",
+                                   "environment": "one observed GEMM site", "cli": "fixed schedule"}
         calls = []
 
         def measure(task, candidate, scenarios, output):
@@ -104,4 +108,5 @@ class EnvironmentTests(unittest.TestCase):
             optimize(task, plan, root, measure=measured(measure))
             events = json.loads((root / "progress.json").read_text())
         self.assertEqual(calls, ["base", "graph", "communication", "base", "communication"])
-        self.assertIn("exhausted", events[-3]["reason"])
+        self.assertIn("limited: one observed GEMM site", events[-3]["reason"])
+        self.assertEqual(events[-3]["coverage"]["shortfalls"]["environment"], 1)

@@ -13,7 +13,7 @@ from ._metax_demo import resolve_sglang_source, verify_target_python
 from ._records import atomic_write_json
 from .accuracy import assess, accepted
 from .benchmark import recommend
-from .coverage import validate_stage
+from .coverage import STAGES, validate_stage, search_gaps, can_checkpoint
 from .workflow import run_trial
 from .optimize import optimize
 
@@ -180,6 +180,7 @@ def main():
     trial.add_argument("--scenarios")
     trial.add_argument("--stage", required=True, choices=["baseline", "topology", "environment", "cli",
                                            "final-baseline", "final-candidate"])
+    trial.add_argument("--limited-reason", default="", help="evidence for an unavoidable stage shortfall")
     trial.add_argument("--checkpoint", action="store_true", help="run GSM8K after timing a stage winner")
     trial.add_argument("--accuracy-only", action="store_true", help="restore a released stage winner for GSM8K")
     trial.add_argument("--output", type=Path, required=True)
@@ -228,10 +229,31 @@ def main():
             if args.accuracy_only and stage not in {"topology", "environment", "cli"}:
                 raise ValueError("restore a topology, environment or cli stage winner")
             checkpoint = args.checkpoint or args.accuracy_only or stage in {"baseline", "final-baseline", "final-candidate"}
-            history = read_trials(args.output.parent)
+            history = [t for t in read_trials(args.output.parent) if t["task"] == task]
             directions = validate_stage(stage, task, candidate, history, args.accuracy_only)
+            limited = args.limited_reason.strip()
+            if stage in STAGES and checkpoint:
+                if args.accuracy_only:
+                    gaps = search_gaps(stage, history, task)
+                    if gaps and not limited:
+                        print(json.dumps({"status": "needs_research", "stage": stage, "gaps": gaps}))
+                        return 1
+                else:
+                    def accept_winner(rows, startup=None):
+                        return can_checkpoint(stage, history, task, candidate, rows, directions, limited, startup)
+                    checkpoint = accept_winner
             result = run_trial(task, candidate, scenarios, args.output, stage=stage, checkpoint=checkpoint)
             result["directions"] = directions
+            if stage in STAGES:
+                gaps = search_gaps(stage, [*history, result], task)
+                if gaps:
+                    result["gaps"] = gaps
+                    if result.get("checkpoint") and limited:
+                        result["limited_reason"] = limited
+                    elif args.checkpoint:
+                        result["status"] = "needs_research"
+                if args.checkpoint and not result.get("checkpoint") and not gaps and not result["failure"]:
+                    result["status"] = "duplicate_deployment"
             assess(result, history, args.output, run_trial)
             atomic_write_json(args.output / "trial.json", result)
         elif args.command == "env-history":
@@ -256,6 +278,8 @@ def main():
         print(f"inferrsi-serving: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
+    if args.command in {"trial", "optimize"} and result.get("status") in {"needs_research", "duplicate_deployment"}:
+        return 1
     if args.command in {"trial", "profile"}:
         if result["failure"] or not result["cleanup_ok"]:
             return 2

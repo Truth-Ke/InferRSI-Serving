@@ -13,7 +13,7 @@ Review every claim against the underlying evidence. Independently trace each exc
 
 Collect the reports in this active session. Use foreground calls when available. If an investigator stops, recover its missing research and have an independent reviewer cover the full result. Replace a stopped reviewer. Never report a waiting message as completion. When delegation truly cannot run, mark peer review incomplete, preserve its evidence and continue independent work without presenting unchecked changes as reviewed.
 
-For Phase 2, finish all investigations and draft the complete batch list and exclusions. After peer review run `bash scripts/test-phase2.sh peer "$worker"` for every inventory. Inspect PEER.md before starting the lead review. See [the review file format](environment/attribution.md).
+For Phase 2, finish all investigations and draft the complete batch list and exclusions. After peer review run `bash scripts/test-phase2.sh peer "$worker"` for every inventory. Inspect PEER.md before starting the lead review. The peer group lists each examined setting in env. The lead group lists only approved settings in env. New names return to the first pass. See [the review file format](environment/attribution.md).
 
 ## Second pass by the lead Agent
 

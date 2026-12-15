@@ -213,7 +213,11 @@ class BenchmarkTests(unittest.TestCase):
                      accuracy_check={"status": "pass"}, stage="final-baseline")
         row.update(timing=timing_policy(formal))
         row["metrics"].update(median_ttft_ms=10, median_tpot_ms=5)
-        history = [dict(trial, stage=stage, rows=[]) for stage in ("baseline", "topology", "environment", "cli")]
+        history = [dict(trial, stage=stage, rows=[], limited_reason="fixed test layout")
+                   for stage in ("baseline", "topology", "environment", "cli")]
+        history[0]["rows"] = [dict(level="L2", status="ok", workload=scenario("probe", "L2"))]
+        history.append(dict(trial, stage="final-candidate", candidate="other", configuration=deployment("other"),
+                            rows=[row], path="other/trial.json"))
         self.assertIsNone(recommend(task, history + [trial])["best"])
         trial["rows"].insert(0, {"level": "L1", "status": "ok", "workload": functional})
         self.assertEqual(recommend(task, history + [trial])["best"]["candidate"], "fast")
@@ -242,6 +246,7 @@ class OptimizationTests(unittest.TestCase):
                     "failure": None, "cleanup_ok": True}
 
         with tempfile.TemporaryDirectory() as directory:
+            plan["limited_reasons"] = {"environment": "no observed adjustable site", "cli": "fixed schedule"}
             result = optimize(task, plan, Path(directory) / "run", measure=measured(measure))
         self.assertEqual(result["best"]["candidate"], "replicas")
         self.assertEqual(result["trials"][-1]["candidate"], "replicas")
@@ -269,6 +274,8 @@ class OptimizationTests(unittest.TestCase):
                     "failure": "startup error" if candidate["id"] == "bad" else None}
 
         with tempfile.TemporaryDirectory() as directory:
+            plan["limited_reasons"] = {"topology": "only one PD layout", "environment": "prefill crashed",
+                                       "cli": "fixed schedule"}
             profile(Path(directory), plan, task)
             optimize(task, plan, Path(directory) / "run", measure=measured(measure))
         self.assertEqual(visits, ["base", "bad", "good", "base", "good"])
@@ -311,6 +318,7 @@ class OptimizationTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "run"
+            plan["limited_reasons"] = {"environment": "no observed adjustable site", "cli": "fixed schedule"}
             result = optimize(task, plan, root, measure=measured(measure))
             handoff = json.loads((root / "progress.json").read_text())[-1]
 

@@ -9,6 +9,9 @@ from .eager.scripts.scan_env_gates import eligible
 from .eager.scripts.make_report import check_attribution, by_id
 
 STAGES = ("topology", "environment", "cli")
+SCHEDULING = {"--max-running-requests", "--chunked-prefill-size", "--max-prefill-tokens",
+              "--max-total-tokens", "--max-queued-requests", "--schedule-policy",
+              "--schedule-conservativeness", "--mem-fraction-static", "--max-num-seqs"}
 
 
 def workers(candidate):
@@ -41,6 +44,19 @@ def identity(candidate, *, omit_env=False, path_only=False):
     return json.dumps([candidate.get("kind"), parts, argv, router.get("env", {})], sort_keys=True)
 
 
+def observed_configuration(trial):
+    """Compare explicit settings with logged defaults, retaining the original launch for replay."""
+    config = trial["configuration"]
+    services = []
+    for name, worker, _ in workers(config):
+        args = flags(worker.get("args", []))
+        for key, value in trial.get("startup_evidence", {}).get(name, {}).items():
+            if key != "communication_notices" and value not in ("auto", "None"):
+                args["--" + key.replace("_", "-")] = [value]
+        services.append(dict(worker, args=[part for key, values in args.items() for part in (key, *values)]))
+    return dict(config, workers=services)
+
+
 def reviewed_sites(folder):
     """Use the same whole-inventory reconciliation as the human-readable report."""
     rows = load_inventory(folder / "op_inventory.json")
@@ -51,8 +67,10 @@ def reviewed_sites(folder):
         findings = json.loads((folder / filename).read_text())
         check_attribution(rows, findings, review=True, previous=groups)
         groups = findings
+        if filename == "peer.json":
+            peer = by_id(findings)
     lead = by_id(groups)
-    return {r["id"]: (r, lead[r["id"]].get("env", [])) for r in rows
+    return {r["id"]: (r, set(lead[r["id"]].get("env", [])) & set(peer[r["id"]].get("env", []))) for r in rows
             if r["id"] not in unresolved and r["worker"] == folder.name and eligible(r)}
 
 
@@ -163,12 +181,14 @@ def coverage(trials, task):
         stage = trial.get("stage")
         if stage not in (*STAGES, "baseline") or trial["failure"] or not trial["cleanup_ok"]:
             continue
-        config = trial["configuration"]
+        config = observed_configuration(trial)
         rows = [r["workload"] for r in trial["rows"] if r["level"] == "L2" and r["status"] == "ok"]
         if not rows or any(r["level"] == "L1" and r.get("acceptance") and r["status"] != "ok"
                            for r in trial["rows"]):
             continue
-        if stage == "baseline":
+        if config.get("correctness") in {"failed", "unresolved"}:
+            continue
+        if stage == "baseline" and not probes and accepted(trial):
             probes = rows
         if not any(point in probes for point in rows) or config.get("effective") is False:
             continue
@@ -198,7 +218,10 @@ def coverage(trials, task):
         gaps["baseline_l2"] = 1
     gaps.update(path_gaps(paths, task))
     missing = sorted(set(task.get("feasible_kinds", [])) - forms)
-    missing_roles = sorted(set(task.get("tunable_roles", [])) - roles)
+    winner = next((t for t in reversed(trials) if t.get("stage") == "topology" and accepted(t)), None)
+    pd_selected = winner and winner["configuration"]["kind"] == "pd"
+    required_roles = task.get("tunable_roles", ["prefill", "decode"] if pd_selected else [])
+    missing_roles = sorted(set(required_roles) - roles)
     if missing:
         gaps["unmeasured_kinds"] = missing
     if missing_roles:
@@ -207,9 +230,29 @@ def coverage(trials, task):
         checkpoints = [t for t in trials if t.get("stage") == stage and t.get("checkpoint")]
         if not checkpoints or not accepted(checkpoints[-1]):
             gaps[f"{stage}_acceptance"] = 1
-    return {"status": "limited" if gaps else "complete", "shortfalls": gaps,
+    limitations = {t["stage"]: t["limited_reason"] for t in trials if t.get("limited_reason")}
+    return {"status": "limited" if gaps else "complete", "shortfalls": gaps, "limitations": limitations,
             "distinct_l2": counts,
             "env_directions": len(directions), "kinds": sorted(forms), "env_roles": sorted(roles)}
+
+
+def search_gaps(stage, trials, task):
+    """Only the current phase's measured search counts, before spending 200 questions."""
+    keys = {"topology": ("topology", "unmeasured_kinds", "path_comparisons", "pd_path_roles"),
+            "environment": ("environment", "unmeasured_roles"), "cli": ("cli",)}
+    gaps = coverage(trials, task)["shortfalls"]
+    return {key: gaps[key] for key in keys[stage] if key in gaps}
+
+
+def can_checkpoint(stage, trials, task, candidate, rows, directions, limited_reason, startup=None):
+    current = dict(stage=stage, configuration=candidate, rows=rows, directions=directions, startup_evidence=startup or {},
+                   failure=None, cleanup_ok=True)
+    key = identity(observed_configuration(current), path_only=stage == "topology")
+    if any(t.get("stage") in ("baseline", *STAGES) and not t["failure"]
+           and any(r["level"] == "L2" and r["status"] == "ok" for r in t["rows"])
+           and identity(observed_configuration(t), path_only=stage == "topology") == key for t in trials):
+        return False
+    return bool(limited_reason) or not search_gaps(stage, [*trials, current], task)
 
 
 def check_cli(parent, candidate):
@@ -240,15 +283,14 @@ def flags(args):
 
 
 def _path_args(worker):
-    scheduling = {"--max-running-requests", "--chunked-prefill-size", "--max-prefill-tokens",
-                  "--max-total-tokens", "--max-queued-requests", "--schedule-policy",
-                  "--schedule-conservativeness", "--mem-fraction-static", "--max-num-seqs"}
-    return {k: v for k, v in flags(worker.get("args", [])).items() if k not in scheduling}
+    return {k: v for k, v in flags(worker.get("args", [])).items() if k not in SCHEDULING}
 
 
 def validate_stage(stage, task, candidate, history, accuracy_only):
     """Resolve the same frozen deployment when the Agent runs one trial at a time."""
     prior = [t for t in history if t.get("task") == task and t.get("stage")]
+    if candidate.get("effective") is False:
+        raise ValueError("exclude an ineffective candidate")
     if candidate.get("correctness") in {"failed", "unresolved"}:
         raise ValueError("resolve correctness before promotion")
     if stage == "baseline":
@@ -258,10 +300,14 @@ def validate_stage(stage, task, candidate, history, accuracy_only):
         return []
     previous = {"topology": "baseline", "environment": "topology", "cli": "environment",
                 "final-baseline": "cli", "final-candidate": "cli"}[stage]
-    winners = [t for t in prior if t["stage"] == previous and t.get("checkpoint")]
-    if not winners or not accepted(winners[-1]):
+    winner = next((t for t in reversed(prior) if t["stage"] == previous), None)
+    if not winner or not accepted(winner):
         raise ValueError(f"complete {previous} accuracy before {stage}")
-    frozen = winners[-1]["configuration"]
+    if previous in STAGES:
+        gaps = search_gaps(previous, prior, task)
+        if gaps and not winner.get("limited_reason"):
+            raise ValueError(f"continue {previous} research: {gaps}")
+    frozen = winner["configuration"]
     valid = [t["configuration"] for t in prior if not t["failure"] and t["cleanup_ok"]
              and any(r["level"] == "L2" and r["status"] == "ok" for r in t["rows"])
              and (not t.get("checkpoint") or accepted(t))]
@@ -289,7 +335,7 @@ def validate_stage(stage, task, candidate, history, accuracy_only):
                            and t["configuration"] in valid), None)
             if parent is None:
                 raise ValueError("environment parent has no usable L2")
-        return env_evidence(task, candidate, parent, frozen, winners[-1].get("source_info"))
+        return env_evidence(task, candidate, parent, frozen, winner.get("source_info"))
     elif stage == "cli":
         check_cli(frozen, candidate)
     return []

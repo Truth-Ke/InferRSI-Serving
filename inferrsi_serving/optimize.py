@@ -6,7 +6,10 @@ import time
 from ._records import atomic_write_json
 from .benchmark import recommend, with_functional_checks
 from .accuracy import accepted, assess
-from .coverage import STAGES, identity, env_evidence, check_cli, flags, coverage
+from .coverage import (
+    STAGES, can_checkpoint, check_cli, coverage, env_evidence, flags, identity,
+    observed_configuration, search_gaps,
+)
 from .workflow import run_trial
 
 
@@ -134,7 +137,7 @@ def optimize(task, plan, root, *, measure=run_trial):
                          "coverage": coverage(trials, task)})
         atomic_write_json(root / "progress.json", progress)
 
-    def trial(candidate, scenarios, phase, checkpoint=False, directions=None):
+    def trial(candidate, scenarios, phase, checkpoint=False, directions=None, limited_reason=None):
         output = root / f"{len(trials):02d}-{phase}"
         try:
             result = measure(task, candidate, scenarios, output, stage=phase, checkpoint=checkpoint)
@@ -144,6 +147,8 @@ def optimize(task, plan, root, *, measure=run_trial):
                       "configuration": candidate, "cleanup_ok": True, "failure": str(exc)}
         output.mkdir(exist_ok=True)
         result["directions"] = directions or []
+        if limited_reason and result.get("checkpoint"):
+            result["limited_reason"] = limited_reason
         if not result["cleanup_ok"] or result["failure"] == "KeyboardInterrupt":
             raise RuntimeError(f"optimization interrupted at {output}")
         assess(result, trials, output, measure)
@@ -170,6 +175,7 @@ def optimize(task, plan, root, *, measure=run_trial):
     best_score = _score(result, probes, throughput_point)
     seen = {identity(baseline)}
     paths = {identity(baseline, path_only=True)}
+    measured = {identity(observed_configuration(result))}
     ranked = []
     handoff("baseline", best["id"], f"measured using {throughput_point}")
 
@@ -185,11 +191,13 @@ def optimize(task, plan, root, *, measure=run_trial):
         proposals = batches if phase == "environment" else plan.get(phase, [])
         reason = "proposals exhausted" if proposals else "no proposals"
         checked = None
+        limited = plan.get("limited_reasons", {}).get(phase, "").strip()
         for index, proposal in enumerate(proposals):
             elapsed = time.monotonic() - started
             reserve = (len(STAGES) - stage_index) * accuracy_cost + 2 * repeats * (launch_cost + accuracy_cost)
             if elapsed + reserve + launch_cost >= search_seconds:
                 reason = "remaining budget reserved for checkpoints and Final"
+                limited = f"{reason}: {search_seconds-elapsed:.1f}s remaining, {reserve:.1f}s reserved, {launch_cost:.1f}s per trial"
                 break
             parent = proposal.get("parent", best["id"])
             name = proposal["id"]
@@ -226,15 +234,21 @@ def optimize(task, plan, root, *, measure=run_trial):
                 paths.add(identity(candidate, path_only=True))
             configurations[name] = candidate
             # Keep the service up if the last probe wins, otherwise restore the winner once.
-            def wins(rows):
+            def wins(rows, startup=None):
                 score = _score({"rows": rows}, probes, throughput_point)
-                return score[1] > 0 and score > best_score
+                return (score[1] > 0 and score > best_score
+                        and can_checkpoint(phase, trials, task, candidate, rows, directions, limited, startup))
 
             checkpoint = wins if index + 1 == len(proposals) else False
-            result, usable = trial(candidate, probes, phase, checkpoint, directions)
+            result, usable = trial(candidate, probes, phase, checkpoint, directions, limited)
             if usable:
                 score = _score(result, probes, throughput_point)
+                actual = identity(observed_configuration(result))
+                if actual in measured:
+                    handoff(phase, name, "same effective settings as a measured deployment")
+                    continue
                 if score[1] > 0:
+                    measured.add(actual)
                     ranked.append((score, candidate))
                     launch_cost = max(launch_cost, result.get("elapsed_seconds", 0)
                                       - (result.get("accuracy") or {}).get("seconds", 0))
@@ -244,15 +258,22 @@ def optimize(task, plan, root, *, measure=run_trial):
         attempts = len(trials) - before
         if attempts == 0 and proposals and reason == "proposals exhausted":
             reason = "no eligible changes, see candidate exclusions"
+        gaps = search_gaps(phase, trials, task)
+        if gaps and not limited:
+            handoff(phase, best["id"], f"continue research: {gaps}")
+            return {"status": "needs_research", "stage": phase, "gaps": gaps,
+                    "candidate": best, "best": None, "coverage": coverage(trials, task), "trials": trials}
+        if gaps:
+            reason = f"limited: {limited}"
         if checked is None:
-            checked, _ = trial(best, [], phase, True)
+            checked, _ = trial(best, [], phase, True, limited_reason=limited if gaps else None)
         if not accepted(checked):
             if best is previous:
                 handoff(phase, best["id"], "winner accuracy unresolved")
                 return {"status": "accuracy_unresolved", "trials": trials}
             best, best_score = previous, previous_score
             reason = "accuracy rollback"
-            checked, _ = trial(best, [], phase, True)
+            checked, _ = trial(best, [], phase, True, limited_reason=limited if gaps else None)
             if not accepted(checked):
                 handoff(phase, best["id"], "rollback accuracy unresolved")
                 return {"status": "accuracy_unresolved", "trials": trials}

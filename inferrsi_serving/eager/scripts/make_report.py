@@ -136,8 +136,10 @@ def main():
             i = finding["ids"][0]
             source = original[i]
             merged.append([finding["ids"], source.get("source", ""),
-                           source.get("unresolved") or source["evidence"], peer[i]["review"], lead[i]["review"] if lead else "pending"])
-        md += [table(["IDs", "Source", "Evidence or gap", "Peer", "Lead"], merged), ""]
+                           source.get("unresolved") or source["evidence"], peer[i]["review"],
+                           peer[i].get("env", []), lead[i]["review"] if lead else "pending",
+                           lead[i].get("env", []) if lead else "pending"])
+        md += [table(["IDs", "Source", "Evidence or gap", "Peer", "Reviewed env", "Lead", "Approved env"], merged), ""]
     phases = collections.Counter(r["phase"] for r in rows)
     md += ["## 1. Capture summary", "",
            table(["phase", "inventory rows", "kernel calls"],

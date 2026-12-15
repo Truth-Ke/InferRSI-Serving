@@ -18,7 +18,7 @@ def compare(anchor, current, previous=None, pair=None):
         return {"status": "protocol_changed"}
     delta = current["correct"] - anchor["correct"]
     before, after = set(anchor["correct_ids"]), set(current["correct_ids"])
-    result = {"delta_pp": delta / 2, "lost": sorted(before - after), "gained": sorted(after - before)}
+    result = {"baseline_correct": anchor["correct"], "delta_correct": delta, "delta_pp": delta / 2, "lost": sorted(before - after), "gained": sorted(after - before)}
     if previous:
         result["from_previous_pp"] = (current["correct"] - previous["correct"]) / 2
     if abs(delta) <= 2:
@@ -40,7 +40,7 @@ def compare(anchor, current, previous=None, pair=None):
 
 
 def accepted(trial):
-    return (not trial["failure"] and trial["cleanup_ok"] and complete(trial.get("accuracy"))
+    return (trial.get("checkpoint") and not trial["failure"] and trial["cleanup_ok"] and complete(trial.get("accuracy"))
             and trial.get("configuration", {}).get("correctness") not in {"failed", "unresolved"}
             and trial.get("accuracy_check", {}).get("status") in {"pass", "improved"})
 

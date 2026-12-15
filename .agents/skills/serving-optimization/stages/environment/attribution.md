@@ -24,7 +24,7 @@ Save one JSON array per investigator per worker beside that inventory. Use group
 python -m inferrsi_serving.eager.scripts.make_report --inventory "$worker/op_inventory.json" --attribution "$worker"/attribution/*.json --out "$worker/REPORT.md"
 ```
 
-For the [two full reviews](../review.md), save grouped findings per worker outside the attribution directory. Example entry: `{"ids":[5,8],"review":"file:line confirms a reader, but the active backend lacks its required epilogue. Exclude this variant."}` Each complete pass covers all IDs. For mutual review preserve each author's received reviews and produce a reconciled peer file covering every ID once. Save the reconciled findings as peer.json. Run the following command before writing lead.json.
+For the [two full reviews](../review.md), save grouped findings per worker outside the attribution directory. Example entry: `{"ids":[5,8],"review":"file:line confirms a reader, but the active backend lacks its required epilogue. Exclude this variant."}` Each complete pass covers all IDs. For mutual review preserve each author's received reviews and produce a reconciled peer file covering every ID once. Save the reconciled findings as peer.json. For every evidence group include an env list of names actually reviewed, even if disputed. For example `{"ids":[5,8],"review":"checked both dispatch branches at model.py:120","env":["MX_EXAMPLE"]}`. Keep the list empty for groups without settings. Only keys present in both peer and lead lists for every cited ID can launch. Return new lead discoveries to peer review first. Run the following command before writing lead.json.
 
 ```sh
 bash scripts/test-phase2.sh peer "$worker"

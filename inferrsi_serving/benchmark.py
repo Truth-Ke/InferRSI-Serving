@@ -2,11 +2,11 @@
 
 import hashlib
 import json
+from pathlib import Path
 from statistics import median
 
 from .accuracy import accepted, compare
-from .coverage import STAGES, coverage, identity
-from pathlib import Path
+from .coverage import STAGES, coverage, identity, observed_configuration, search_gaps
 
 from ._metrics import validate_metric
 
@@ -140,20 +140,25 @@ def recommend(task, trials):
     relevant = [t for t in trials if t.get("task") == task]
     report = {"best": None, "trials": trials, "coverage": coverage(relevant, task), "repeats": []}
     base = next((t for t in relevant if t.get("stage") == "baseline" and accepted(t)), None)
-    if not base:
+    if not base or "baseline_l2" in report["coverage"]["shortfalls"]:
         return dict(report, status="missing_baseline")
     anchor = base["accuracy"]
     if any(t.get("source_info") != base.get("source_info") for t in relevant if accepted(t)):
         return dict(report, status="source_changed")
     for phase in STAGES:
-        winners = [t for t in relevant if t.get("stage") == phase and t.get("checkpoint")]
+        winners = [t for t in relevant if t.get("stage") == phase]
         if not winners or not accepted(winners[-1]) or compare(
                 anchor, winners[-1]["accuracy"], pair=winners[-1].get("accuracy_pair")
         )["status"] not in {"pass", "improved"}:
             return dict(report, status="accuracy_unresolved", stage=phase)
 
+        gaps = search_gaps(phase, relevant, task)
+        if gaps and not winners[-1].get("limited_reason"):
+            return dict(report, status="needs_research", stage=phase, gaps=gaps)
+
     groups = {}
     reference = identity(base["configuration"])
+    baseline_settings = identity(observed_configuration(base))
     for trial in relevant:
         if trial.get("stage") not in {"final-baseline", "final-candidate"}:
             continue
@@ -164,6 +169,7 @@ def recommend(task, trials):
     if reference not in groups:
         return dict(report, status="missing_final_baseline")
     eligible = []
+    challenger = False
     for key, group in groups.items():
         first = group[0]
         samples = [_formal_metrics(t, required, checks, anchor) for t in group]
@@ -171,6 +177,12 @@ def recommend(task, trials):
                   "passed": sum(s is not None for s in samples),
                   "paths": [t["path"] for t in group]}
         report["repeats"].append(record)
+        settings = {identity(observed_configuration(t)) for t in group if accepted(t)}
+        if key != reference:
+            if baseline_settings in settings:
+                record["excluded"] = "same effective settings as baseline"
+                continue
+            challenger |= bool(settings)
         if None in samples:
             record["excluded"] = "required measurement, accuracy or SLA failed"
             continue
@@ -195,5 +207,8 @@ def recommend(task, trials):
         eligible.append(record)
     if not all(accepted(t) for t in groups[reference]):
         return dict(report, status="accuracy_unresolved", stage="final-baseline")
+    if not challenger:
+        return dict(report, status="missing_challenger", reference=next(iter(eligible), None))
     best = max(eligible, key=lambda row: row["throughput"], default=None)
-    return dict(report, best=best, status="selected" if best else "no_sla_passing_l3_trial")
+    status = "selected" if report["coverage"]["status"] == "complete" else "selected_limited"
+    return dict(report, best=best, status=status if best else "no_sla_passing_l3_trial")
