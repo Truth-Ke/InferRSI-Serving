@@ -4,7 +4,7 @@ After research and before the first launch, follow [both full review passes](rev
 
 Inspect model construction, weight partitioning, dispatch, parallel groups, and, where applicable, the target runtime's router and PD transfer implementations. CLI support is weak evidence for a model. Match hardware gates, dtype, checkpoint and relevant source commits. Design representative single, replica and PD candidates when supported; treat each as the whole deployment.
 
-Use L1 before timing a changed stack. Compare L2 at common load, then explore an appropriate load range if needed. Include both 1k and 8k contexts (or task-appropriate short and long inputs) with representative output in the L2 matrix. Keep the fixed GPU set unchanged. Handoff the strongest viable deployment, observed trade-offs and log locations.
+Use L1 before timing a changed stack. Compare L2 at common load, then explore an appropriate load range if needed. Include both 1k and 8k contexts (or task-appropriate short and long inputs) with representative output in the L2 matrix. Keep the fixed GPU set unchanged. Do not set `--max-running-requests` in topology candidates; leave admission defaults untouched until the CLI phase. Handoff the strongest viable deployment, observed trade-offs and log locations.
 
 Apply the SLA gate before throughput. Keep and formally test any viable speculation or admission-limited deployment that can meet the binding TTFT/TPOT SLA even when its active batch or peak throughput is below a faster non-SLA-passing parent. One short-context point, queueing miss or lower peak throughput does not reject it; carry SLA-capable candidates to L3 and accuracy.
 

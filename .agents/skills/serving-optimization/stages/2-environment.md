@@ -1,6 +1,6 @@
 # Search environment overrides on the selected deployment
 
-Freeze Phase 1 workers, backends, execution modes and load. Record the binding gap and target at entry. No topology, backend, graph-only or repository-wide variable search. No trustworthy Eager capture means no env trial for that path.
+Freeze Phase 1 workers, backends, execution modes and load. Keep `--max-running-requests` at its default through this phase; admission tuning belongs to the CLI phase. Record the binding gap and target at entry. No topology, backend, graph-only or repository-wide variable search. No trustworthy Eager capture means no env trial for that path.
 
 Minimum coverage is **two independent Eager-backed optimization directions reaching comparable L2**. Two independent hotspots can share one launch and one combined gain. Synonyms or coupled controls count once. If only one hotspot has multiple mutually exclusive alternatives, measure at least two variants and report one direction and the shortfall. Cover both PD roles whenever both have eligible opportunities.
 
